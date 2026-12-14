@@ -6,7 +6,7 @@ Writes the blog Digital Grove (rfleury.com now redirects to dgtlgrove.com; the o
 
 Most complexity comes from codepaths and lifetimes that multiply. So design data and interfaces that remove cases instead of handling them: lifetimes in arenas, zero as a valid state, nil structs instead of NULL, errors as ordinary data, handles and keys instead of pointers, immediate-mode UI built from flag-composed boxes, and a flat layered codebase.
 
-*Skill default differs (code style):* the C snippets in this file show Fleury's own style: C99+, `//` comments, ZII, `push_array(arena, T, n)` with the type named, and his names (`x_from_y` conversions such as `entity_from_handle`, enum values like `UI_BoxFlag_Clickable`). The skill's own C (patterns.md) uses Dependable C, explicit initialization, `sizeof *p` allocation (`mesh = (Mesh *)arena_push(arena, sizeof *mesh);`) and Steenberg's naming (`module_noun_verb`, `entity_get`, enum values like `UBF_CLICKABLE`). See `../SKILL.md`, Section 5.
+*Skill default differs (code style):* the C snippets in this file show Fleury's own style: C99+, `//` comments, ZII, `push_array(arena, T, n)` with the type named, his names (`x_from_y` conversions such as `entity_from_handle`, enum values like `UI_BoxFlag_Clickable`), and his base layer's `B32` boolean type. The skill's own C (patterns.md) uses Dependable C, explicit initialization, `sizeof *p` allocation (`mesh = (Mesh *)arena_push(arena, sizeof *mesh);`), Steenberg's naming (`module_noun_verb`, `entity_get`, enum values like `UBF_CLICKABLE`), and no boolean typedef: `int` for boolean results and `U8` for stored flags, after dependablec.org (patterns §1). See `../SKILL.md`, Section 5.
 
 ## Memory and lifetimes
 
@@ -37,7 +37,7 @@ String8 path_normalize(Arena *arena, String8 path) {
 ```
 Two thread-local scratch arenas are enough for any call depth. Use `temp_begin`/`temp_end` for nested temporary scopes on one arena.
 
-*Skill default differs:* the skill passes scratch arenas explicitly. A function that needs temporary memory takes the scratch arenas (or a context struct holding them) as a parameter: `path_normalize(Arena *arena, Scratch *scratch, String8 path)` (patterns §2). Thread-local scratch stays available as an option through the portability header's `THREAD_LOCAL`, which is the skill's addition.
+*Skill default differs:* the skill passes scratch arenas explicitly. A function that needs temporary memory takes the scratch arenas (or a context struct holding them) as a parameter: `path_normalize(Arena *arena, Scratch *scratch, String8 path)` (patterns §2). Thread-local scratch stays available as an option through the portability header's `THREAD_LOCAL`, which is the skill's addition. The skill's `scratch_begin` takes the `Scratch` and one output arena (or NULL), not Fleury's conflicts array and count; a function with two output arenas that might both be scratch needs a third scratch arena, which is rare (patterns §2).
 
 ### Frame arenas
 Clear an arena every frame for per-frame data. Keep two and swap if you need last frame's data.

@@ -66,9 +66,9 @@ s.pointer = NULL;
 *Skill default differs:* the skill makes one exception, the nil object (Fleury's idea), which is a `static const` with a brace initializer so it sits in read-only memory and writes to it fault (patterns §5). Everything else is initialized as above.
 
 ### Bool, float and int hygiene
-Never compare to `TRUE` (use `if(x)` or `!!x`). Treat `bool`/`true`/`false` as reserved. Compare floats with `==` only against assigned values, never computed ones. Default to unsigned integers. Design little-endian first. Prefer mutexes over C11 atomics for portability.
+Never compare to `TRUE` (use `if(x)` or `!!x`). Treat `bool`/`true`/`false` as reserved, and use `int` or a `uint8` for a boolean instead. (The skill uses `int` for boolean results and locals and `U8` for stored flags, with no boolean typedef; patterns §1.) Compare floats with `==` only against assigned values, never computed ones. Default to unsigned integers. Design little-endian first. Prefer mutexes over C11 atomics for portability.
 
-*Skill default differs:* SKILL.md doesn't adopt unsigned-by-default; its examples use signed types where a value can be negative or is subtracted (`S32 health`, `S64 sign`), and unsigned ones for sizes, counts and indices.
+*Adopted as skill default:* unsigned by default, signed only when negative values are meaningful (see `../SKILL.md`, Sections 3 and 5). The skill adds companion habits so the default doesn't produce underflow bugs: count-down loops written `for (i = count; i-- > 0;)`, comparing before subtracting, no mixed signed/unsigned comparisons (build with `-Wsign-compare -Wsign-conversion`), and size types for sizes. Those habits are the skill's, not quotes from him (`patterns.md`, section 1).
 
 ## Naming and layout
 
@@ -86,7 +86,7 @@ void          game_object_move(ObjectHandle *o, float x, float y);
 ### Fixed vocabulary
 `i`, `j`, `k` are always unsigned loop counters; `f`, `f2` are temporary floats; `count`, `length`, `next`, `previous`, `array`, `node`, `entity`, `handle` keep one meaning; `_func` marks callbacks; `internal` marks private code; every enum ends with a `_COUNT` entry and its values carry the type's initials (`MST_INT`, `MST_FLOAT`, `MST_COUNT`).
 
-*Skill default:* the skill adopts these naming conventions (`module_noun_verb`, `CamelCase` types, `UPPER_CASE` macros, enum values prefixed with the type's initials, `sizeof *p`, no abbreviations) for its own C examples (see `../SKILL.md`, Sections 3 and 5). *Skill default differs* in three details: bit-flag enums get no `_COUNT` (it would be a bit value, not a count); the base types are `U32`, `S64` and so on (Fleury and Handmade) rather than his `uint32`; and the skill allows no fixed short names beyond module prefixes, base types and `i`, `j`, `k` (no `f`, `f2`, no `mem`).
+*Skill default:* the skill adopts these naming conventions (`module_noun_verb`, `CamelCase` types, `UPPER_CASE` macros, enum values prefixed with the type's initials, `sizeof *p`, no abbreviations) for its own C examples (see `../SKILL.md`, Sections 3 and 5). *Skill default differs* in three details: bit-flag enums get no `_COUNT` (it would be a bit value, not a count); the base types are `U32`, `S64` and so on (Fleury and Handmade) rather than his `uint32`; and the skill allows no fixed short names beyond module prefixes, Fleury's `String8.str` field, base types and `i`, `j`, `k` (no `f`, `f2`, no `mem`).
 
 ### Long sequential functions
 Code should read top to bottom like a book. A 1000-line render loop (LOVE has one) where every state change is visible beats state hidden behind dozens of helpers. He cites the Gripen fly-by-wire code as one main loop calling a flat list of functions. Treat Manager/Controller/Handler code that only coordinates other code as a smell.

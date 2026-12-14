@@ -52,7 +52,7 @@ class FeeStrategyFactory { create(type) { return new (registry[type])(); } }
 ```
 In general code: keep a feature's config, validation and handler next to each other, not in `config/`, `validators/` and `handlers/` directories.
 
-*Skill default differs:* the skill organizes code by data and transform first (DOD) and applies locality of behaviour inside each transform or feature, not as the primary axis (see `../SKILL.md`, Section 5). For the web, hypermedia is the default when the use case fits: online, shaped like documents, CRUD or navigation, no offline need, no high-frequency interaction.
+*Skill default differs:* the skill organizes code by data and transform first (DOD) and applies locality of behaviour inside each transform or feature, not as the primary axis (see `../SKILL.md`, Section 5). For the web, hypermedia is the default when the use case fits: online, shaped like documents, CRUD or navigation, no offline need, no high-frequency interaction. Behaviour stays on the element there too, through a `data-swap` attribute read by a small hand-written script rather than `hx-*` attributes (see the web note below).
 
 ### Tolerate simple repetition
 "over time past ten years program grug not as concerned repeat code." Duplicate simple, obvious code rather than build a premature shared abstraction.
@@ -86,7 +86,7 @@ if (isInactive && isFamilyOrFriend) { ... }
 ### Minimize and vendor dependencies
 Copy dependency source into the repo so every line is visible and debuggable. "You get more of what you make easy, and if you make dependencies easy, you get more of them." Design your own code to be vendorable: few or no dependencies, ideally one file.
 
-*Skill default differs:* grug minimizes dependencies but happily reaches for mainstream, boring libraries. The skill writes code itself by default and takes a new library only for crypto, authentication and password hashing, TLS, complex security-sensitive formats, compression and font rasterization, when the user asks, or when the project already uses it. It agrees on vendoring what it does take (see `../SKILL.md`, Section 5).
+*Skill default differs:* grug minimizes dependencies but happily reaches for mainstream, boring libraries. The skill writes code itself by default and takes a new library only for crypto, password hashing, authentication protocols (OAuth/OIDC), TLS, complex security-sensitive formats, media codecs, compression, font rasterization and database drivers, when the user asks, or when the project already uses it. It agrees on vendoring what it does take (see `../SKILL.md`, Section 5).
 
 ### No build step where feasible (Petros)
 "Your browser loads a single file, which in every environment is the exact same file you wrote." A single-file constraint "enforces a degree of intention". Trade-off: no TypeScript or transpiled syntax.
@@ -107,6 +107,8 @@ Prefer artifacts people can read and learn from (#ViewSource). "FOLD [fear of lo
 
 ## Web (htmx essays)
 
+*Skill default differs (library):* the skill keeps the architecture below (hypermedia, HATEOAS, HTML over the wire, locality of behaviour, template fragments, islands) but not the library. A new server-rendered app uses the standard library's templating with escaping by default (or string building plus one escape helper where the standard library has no templating), the standard library's router or hand-written routing, and a small hand-written fetch-and-swap script for partial updates; htmx, template engines and third-party router libraries come in only when the user asks or the project already uses them (see `../SKILL.md`, Section 3 "Web", and `web.md`, which has the hand-written version and a short htmx note). The htmx snippets here show Gross's own approach.
+
 ### Hypermedia first
 Hypermedia-driven application constraints: declarative HTML-embedded syntax instead of imperative scripting, and server exchanges in HTML, not JSON. With HATEOAS the response carries the available actions: an overdrawn account simply has no withdraw link. "JSON is not a natural hypermedia."
 ```html
@@ -118,7 +120,7 @@ Hypermedia-driven application constraints: declarative HTML-embedded syntax inst
 Hypermedia endpoints serve your UI, so shape them per screen and refactor freely without versioning. Aim for under 100ms and three or fewer data-store accesses per request, using joins directly. If mobile or third parties need a general JSON API, build it separately.
 
 ### Template fragments
-Keep a feature's markup in one template and render named fragments of it for partial updates. "By keeping all the HTML in a single file, it is also easier to reason about how a feature works." See `patterns.md`, section 12.
+Keep a feature's markup in one template and render named fragments of it for partial updates. "By keeping all the HTML in a single file, it is also easier to reason about how a feature works." See `web.md`, section 2, where the fragments are named standard-library templates in one file.
 
 ### Hypermedia-friendly scripting
 No JSON exchanges from scripts. Client-only state is fine if the server doesn't care. Communicate via events. Isolate rich widgets as islands. Avoid "complicated state stored in JavaScript (rather than in the DOM)": a rich text editor writes into a hidden input.

@@ -11,7 +11,7 @@ He separates three things in performance work (from the Refterm lecture "Philoso
 - **Non-pessimization**: not doing work the problem doesn't need. Do it everywhere, in the first draft.
 - **Fake optimization**: context-free folk advice. Reject it.
 
-*Skill default differs (code style):* the C snippets in this file are in Casey's own style (C99 and C++: `//` comments, `bool`, declarations in `for`, names like `Panel_Layout` and `Shape_Square`). The skill's own C is Dependable C with Steenberg's naming (`module_noun_verb` functions, enum values prefixed with the type's initials such as `ST_SQUARE`, no abbreviations); patterns.md §8 has the panel example written that way.
+*Skill default differs (code style):* the C snippets in this file are in Casey's own style (C99 and C++: `//` comments, `bool`, declarations in `for`, signed `int` counts and indices, names like `Panel_Layout` and `Shape_Square`). The skill's own C is Dependable C with Steenberg's naming (`module_noun_verb` functions, enum values prefixed with the type's initials such as `ST_SQUARE`, no abbreviations) and unsigned counts and indices (`../SKILL.md`, Section 5; patterns §1); patterns.md §8 has the panel example written that way.
 
 ## Principles
 
@@ -109,7 +109,7 @@ Don't: `btn = new Button(); btn.onClick(cb); panel.add(btn);` with state copied 
 ### Encapsulate systems, not domain objects
 From secondary summaries of The Big OOPs (BSC 2025): a "compile-time hierarchy of encapsulation that matches the domain model was a mistake." Keep related code together until it's too big. When splitting, draw the boundary where the information a system needs ends. Inside a system, data is open. Use virtual functions or tagged unions each where they fit. He also warns against ECS applied as a blanket generic pattern.
 
-*Skill default differs:* the skill fixes one rule for variants in every language: a fat struct with a kind and flags when features cut across kinds and combine (entities, UI nodes, game objects), and the language's sum type (in C a tag plus union) for a small closed set such as tokens, AST nodes or messages. The shapes are a small closed set, so a union is acceptable; seeing the cases side by side shows their shared structure, and the table above is that rule's other form: one struct with a kind and shared fields, which is also the bulk-speed form (see `../SKILL.md`, Section 5; patterns §14 shows both in TypeScript).
+*Skill default differs:* the skill fixes one rule for variants in every language: a fat struct with a kind and flags when features cut across kinds and combine (entities, UI nodes, game objects), and the language's sum type (in C a tag plus union) for a small closed set such as tokens, AST nodes or messages. The shapes are a small closed set, so a union is acceptable; seeing the cases side by side shows their shared structure, and the table above is that rule's other form: one struct with a kind and shared fields, which is also the bulk-speed form (see `../SKILL.md`, Section 5; patterns §4 and §7 show both in C, and patterns §12 the fat struct in Rust).
 
 ### Fewer lines, layers, dependencies
 The Thirty-Million-Line Problem: modern stacks are unreliable partly because of enormous layered codebases. Prefer small direct code over deep stacks you can't reason about.

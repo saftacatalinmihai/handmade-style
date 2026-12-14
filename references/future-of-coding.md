@@ -12,16 +12,17 @@ Programs are invisible by default. Write code whose state and intermediate steps
 
 ## Principles
 
-*Skill default differs (code style):* the C snippets here are illustrations written for this file. The skill's own C uses Steenberg's naming without abbreviations (`connection_count`, `queue_length`) and explicit initialization (patterns.md). The `fprintf` dumps are fine as illustrations; patterns §3 suggests building text from string lists rather than with a formatter, since C89 has no `vsnprintf`, but that is a suggestion, not a SKILL.md rule.
+*Skill default differs (code style):* the C snippets here are illustrations written for this file. Like the skill's own C, they use Steenberg's naming without abbreviations, unsigned integers for counts, sizes and indices (`../SKILL.md`, Section 5), and explicit initialization (patterns.md). The `fprintf` dumps are fine as illustrations; patterns §3 suggests building text from string lists rather than with a formatter, since C89 has no `vsnprintf`, but that is a suggestion, not a SKILL.md rule.
 
 ### No hidden state
 Remove each piece of long-lived state or make it visible: one struct or module per state, each with a dump, repr or debug endpoint. "People understand what they can see." "The system must have no hidden state." (Victor, Learnable Programming)
 ```c
-typedef struct { int conn_count; int queue_len; State mode; } Server;
-void server_dump(const Server *s, FILE *f) {
-    fprintf(f, "conns=%d queue=%d mode=%s\n", s->conn_count, s->queue_len, state_name(s->mode));
+typedef struct { U32 connection_count; U32 queue_length; State mode; } Server;
+void server_dump(const Server *server, FILE *file) {
+    fprintf(file, "connections=%lu queue=%lu mode=%s\n", (unsigned long)server->connection_count,
+            (unsigned long)server->queue_length, state_name(server->mode));
 }
-/* DON'T: static int g_conn; in net.c and static int g_q; in queue.c */
+/* DON'T: static U32 connections; in net.c and static U32 queue_length; in queue.c */
 ```
 
 ### Fast feedback loop
@@ -51,13 +52,18 @@ When outputs depend on many inputs, make dependencies explicit (cells, a DAG, me
 ### Store essential state, derive the rest
 "the single biggest remaining cause of complexity in most contemporary large systems is state" (Moseley & Marks). A system "should still function completely correctly if the 'accidental but useful' bits are removed ... albeit possibly unacceptably slowly." A cache must be removable without changing behavior.
 ```c
-int cart_total(const Cart *c) { int i, t = 0; for (i = 0; i < c->n; i += 1) t += c->items[i].price; return t; }
+U64 cart_total_compute(const Cart *cart) {   /* prices in cents, never negative */
+    U64 total = 0;
+    U32 i;
+    for (i = 0; i < cart->item_count; i += 1) total += cart->items[i].price;
+    return total;
+}
 /* DON'T: keep c->total in sync by hand in add/remove/update */
 ```
 
 ### Moldable, domain-specific views
 Give important domain types printers, inspectors or debug renderers that show them as the domain thinks of them: a vector as an arrow, a schedule as a timeline, a tree as an outline. "Software is shapeless. We, humans, need a shape to reason about anything." (Girba)
-- Do: `__repr__`, Rust `Debug`, Go `fmt.Stringer`, `debug_draw_bvh()`, a `/debug/queue` HTML table.
+- Do: a C `node_debug_print(FILE *file, const Node *node)` that prints a tree as an outline, `debug_draw_bvh()`, Rust `Debug`, a `--dump` flag that writes the state as text.
 
 ### A micro-tool per question
 When a question can't be answered quickly by reading, write a small throwaway script or visualizer. Moldable Development is "a way of programming through contextual micro tools built for each problem". Jimmy Miller: "a good visualization is about provoking questions, not only answering them." "you don't have to understand a codebase in its entirety to be effective in it."

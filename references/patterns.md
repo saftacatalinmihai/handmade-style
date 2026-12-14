@@ -1,10 +1,10 @@
 # Concrete patterns
 
-Working sketches of the techniques the skill refers to. The C follows the skill's default dialect, Dependable C (see `eskil-steenberg.md`): C89 that keeps the same meaning under every later standard. Declarations go at the top of a block, and the code uses no VLAs, designated initializers, compound literals, `inline`, `bool`, or `long long` outside the portability header. Comments are `/* */` because C89 has no `//` (that follows from C89 itself, not from anything Steenberg wrote). Fixed-width integers and the debug break come from the small portability header in section 1. Every struct is filled in field by field, with no `= {0}`, `memset` or `calloc` zero-fill. The one exception is the read-only nil object (sections 5 and 6), which is a `static const` with a brace initializer.
+Working sketches of the techniques the skill refers to. The C follows the skill's default dialect, Dependable C (see `eskil-steenberg.md`): C89 that keeps the same meaning under every later standard. Declarations go at the top of a block, and the code uses no VLAs, designated initializers, compound literals, `inline`, `bool`, or `long long` outside the portability header. Comments are `/* */` because C89 has no `//` (that follows from C89 itself, not from anything Steenberg wrote). Fixed-width integers and the debug break come from the small portability header in section 1. Every struct is filled in field by field, with no `= {0}`, `memset` or `calloc` zero-fill. The one exception is the read-only nil object (sections 5 and 6), which is a `static const` with a brace initializer. Integers are unsigned unless negative values mean something (section 1).
 
-Names in the C follow Steenberg's conventions, the skill's default: functions are `module_noun_verb` (`str8_list_push`, `entity_pool_init`), where the noun is the thing the function makes, changes or returns, types are `CamelCase`, macros and constants are `UPPER_CASE`, enum values carry the initials of their type, kind enums end in a `_COUNT` entry and bit-flag enums don't (`EntityKind` gives `EK_PLAYER` ... `EK_COUNT`, `EntityFlag` gives `EF_MOVES`), allocations use `sizeof *p` rather than `sizeof(Type)`, and words are not abbreviated. The short forms the skill allows are module prefixes (`str8_`, `ui_`), Fleury's `String8.str` field, the base types (`U32`, `F32`, after Fleury and Handmade; Steenberg writes `uint32`) and the loop counters `i`, `j`, `k`. Scratch arenas are passed explicitly, as a parameter. The TypeScript, Python, Go and Rust in section 14 follow their languages' own naming idioms.
+Names in the C follow Steenberg's conventions, the skill's default: functions are `module_noun_verb` (`str8_list_push`, `entity_pool_init`), where the noun is what the function acts on, types are `CamelCase`, macros and constants are `UPPER_CASE`, enum values carry the initials of their type, kind enums end in a `_COUNT` entry and bit-flag enums don't (`EntityKind` gives `EK_PLAYER` ... `EK_COUNT`, `EntityFlag` gives `EF_MOVES`), allocations use `sizeof *p` rather than `sizeof(Type)`, and words are not abbreviated. The short forms the skill allows are module prefixes (`str8_`, `ui_`), Fleury's `String8.str` field, the base types (`U32`, `F32`, after Fleury and Handmade; Steenberg writes `uint32`) and the loop counters `i`, `j`, `k` (unsigned, as Steenberg uses them). Scratch arenas are passed explicitly, as a parameter. The Rust in section 12 follows Rust's naming idiom.
 
-Concatenated in order, with the `path_normalize` block from `../SKILL.md` and a test `main` that stubs `platform_rectangle_draw`, `platform_rectangle_outline_draw` and `platform_text_draw`, the C blocks in sections 1-10 build and run cleanly with GCC and Clang under `-std=c89 -pedantic`, `-std=c99`, `-std=c11`, `-std=c17` and `-std=c2x`, all with `-Wall -Wextra -Wno-unused-function -Wdeclaration-after-statement -Wvla -fsanitize=address,undefined`, and under Clang's MemorySanitizer. They also compile as C++98, C++11 and C++17 (`g++ -x c++ -fsyntax-only`). You need `-Wno-unused-function` because nothing in the patterns calls every `static` function. Section 11's first block is an include list for a real project, not code to concatenate. This is teaching code. Adapt it to the project's existing base layer, naming, dialect and allocator, and don't paste it in next to a base layer that already exists.
+Concatenated in order, with the `path_normalize` block from `../SKILL.md` and a test `main` that stubs `platform_rectangle_draw`, `platform_rectangle_outline_draw` and `platform_text_draw`, the C blocks in sections 1-10 build and run cleanly with GCC and Clang under `-std=c89 -pedantic`, `-std=c99`, `-std=c11`, `-std=c17` and `-std=c2x`, all with `-Wall -Wextra -Wno-unused-function -Wdeclaration-after-statement -Wvla -Wsign-compare -Wsign-conversion -fsanitize=address,undefined`, and under Clang's MemorySanitizer. They also compile as C++98, C++11 and C++17 (`g++ -x c++ -fsyntax-only`). You need `-Wno-unused-function` because nothing in the patterns calls every `static` function. Section 11's first block is an include list for a real project, not code to concatenate. The test `main` destroys its arenas, which a real program wouldn't do at exit (see the rules after section 2). Section 12's Rust builds with `rustc --edition 2021 -D warnings`. This is teaching code. Adapt it to the project's existing base layer, naming, dialect and allocator, and don't paste it in next to a base layer that already exists.
 
 Contents:
 1. Base types and the portability header (Steenberg, Handmade)
@@ -18,9 +18,9 @@ Contents:
 9. Result AND errors (Fleury)
 10. AoS vs SoA, hot/cold splitting, existential processing (DOD)
 11. Unity build and one build script (Handmade)
-12. htmx: locality of behaviour, template fragments, HATEOAS (Gross)
-13. Client-side immediate-mode web UI, when server rendering doesn't fit (Muratori, Fleury, Victor)
-14. Same ideas outside C (TypeScript, Python, Go, Rust)
+12. Low-level translations: C++, Zig, Odin, Rust
+
+Web code (a server-rendered feature, the swap script, an escape helper, a client-side immediate-mode sketch) is in `web.md`.
 
 ---
 
@@ -62,8 +62,9 @@ __extension__ typedef long long          S64;
 #endif
 #endif
 
-typedef S32   B32;   /* bool, true and false are treated as reserved words */
 typedef float F32;
+/* No boolean type: bool, true and false are treated as reserved words. A boolean
+   result, local or parameter is an int; a boolean stored in a struct or array is a U8. */
 
 /* Compile-time checks: a negative array size stops the build if an assumption is wrong. */
 typedef char base_check_u32[sizeof(U32) == 4 ? 1 : -1];
@@ -112,6 +113,36 @@ typedef char base_check_uptr[sizeof(UPTR) >= sizeof(void *) ? 1 : -1];
 
 `ASSERT` halts in the debugger at the failing line in slow/internal builds and costs nothing in release builds (the idea behind Handmade Hero's `HANDMADE_SLOW`; the debug-break macro stands in for Casey's original null write). Add `RESTRICT`, `INLINE`, `UNREACHABLE` or `OFFSETOF` to this header the same way when you need them, and use only the macros elsewhere.
 
+**Unsigned by default** (Steenberg; a skill default). Counts, sizes, indices, ids, flags and loop counters are unsigned (`U32`, `U64`), and a signed type (`S32`, `S64`) marks a value where negative numbers mean something: a coordinate, a delta, a parsed integer, health that can drop below zero. Unsigned arithmetic wraps instead of being undefined, so an underflow doesn't crash: it quietly becomes a huge number. These habits keep it from happening:
+
+```c
+/* Count down with i-- > 0: the test happens before the step, so the body sees
+   count-1 ... 0, and count == 0 runs zero times. for (i = count - 1; i >= 0; i -= 1)
+   never ends, because an unsigned i is always >= 0. */
+internal U64 u32_array_last_index_find(const U32 *values, U64 count, U32 wanted) {
+    U64 i;
+    for (i = count; i-- > 0;) {
+        if (values[i] == wanted) return i;
+    }
+    return count;   /* not found: one past the end */
+}
+
+/* Compare before subtracting: a - b wraps when b > a. */
+internal U64 u64_difference_compute(U64 a, U64 b) {
+    return a >= b ? a - b : b - a;
+}
+```
+
+- Check before you subtract: `if (count > 0) last = count - 1;`, and write bounds so nothing is subtracted (`index < count`, not `index <= count - 1`; `size > capacity - used` after checking `used <= capacity`, not `used + size > capacity`, as `arena_push` does in section 2).
+- Don't mix signed and unsigned in a comparison or an expression: `-1 < 1u` is false, because the `-1` converts to a huge unsigned value. Build with `-Wsign-compare -Wsign-conversion` (GCC and Clang) and convert explicitly, after a range check, where a signed value enters unsigned code.
+- Byte sizes are `U64` (or `size_t` at a standard library call such as `memcpy`); element counts and indices are `U32` or `U64`, whichever fits N (`U32` in the entity and particle code below); never `int`.
+
+**Booleans** (Steenberg's Dependable C; the split below is the skill's choice). There is no boolean typedef. dependablec.org treats `bool`, `true` and `false` as reserved and says to use `int` or a `uint8` for a boolean; it also says never to compare with `TRUE`, and to write `if (x)` or `!!x` instead. The skill uses both of the types it names:
+- `int` for boolean function results, locals and parameters (`internal int str8_match(...)`), because that is the type C's comparison and logical operators already produce, so nothing converts.
+- `U8` for a boolean stored in a struct or an array (`U8 mouse_down;`), where size matters and the unsigned default applies.
+- A bit-flag word is not a boolean: it is an unsigned integer, `U32` (or `U64` past 32 flags), as in `Entity.flags` (section 4) and `UIBox.flags` (section 7).
+- Test with `if (flag)` and `if (!flag)`, never `flag == 1` or `flag == TRUE`. Store only 0 or 1: when the value comes from something else, such as a bit test, normalize it with `!!` (`box_clickable = !!(flags & UBF_CLICKABLE);`).
+
 ## 2. Arena allocator, temporary scopes, explicit scratch arenas
 
 One allocation up front, bump-pointer sub-allocation, free everything at once. This version uses a fixed block for clarity. A production arena usually reserves a large virtual range and commits pages on demand, or chains blocks, so pointers never move (RAD Debugger's `Arena` does this).
@@ -133,9 +164,9 @@ typedef struct Arena {
 /* C89 printf has no 64-bit format, and %lu is 32 bits on Win64 and 32-bit targets. */
 internal void u64_print(FILE *file, U64 value) {
     char digits[21];
-    int at = 20;
+    U32 at = 20;   /* an index, so unsigned; at most 20 digits, so at stops at 0 and never wraps */
     digits[20] = '\0';
-    do { at -= 1; digits[at] = (char)('0' + (int)(value % 10)); value /= 10; } while (value != 0);
+    do { at -= 1; digits[at] = (char)('0' + (U32)(value % 10)); value /= 10; } while (value != 0);
     fputs(digits + at, file);
 }
 
@@ -269,7 +300,7 @@ Rules that go with it:
 - A function with two output arenas, both of which might be scratch arenas, needs a third scratch arena. That is rare: handle it when it happens.
 - A codebase that prefers implicit per-thread scratch (Fleury's RAD Debugger style) can declare `static THREAD_LOCAL Scratch thread_scratch;` with the optional macro from section 1. That is an option, not the skill's default.
 - Per-frame data goes in a frame arena cleared at the top of each frame. Keep two and swap them if you need last frame's data.
-- Memory that lives until process exit is never freed. The OS reclaims it.
+- Memory that lives until process exit is never freed. The OS reclaims it. Keep such arenas reachable from a global or `static` (`static Arena permanent_arena;`): LeakSanitizer, which ASan runs at exit, reports only unreachable blocks, and an arena whose only pointer was a local in `main` shows up as a leak and fails the run. Tests that create and drop arenas call `arena_destroy`, or run with `ASAN_OPTIONS=detect_leaks=0`.
 - Memory reused after `arena_temporary_end` or `arena_clear` still holds old values, which tools count as initialized. Initialize every field you push, every time.
 
 ## 3. String8 slices and string lists
@@ -297,7 +328,7 @@ internal String8 str8_substring(String8 string, U64 first, U64 one_past_last) {
     return str8_make(string.str + first, one_past_last - first);
 }
 
-internal B32 str8_match(String8 a, String8 b) {
+internal int str8_match(String8 a, String8 b) {
     return a.size == b.size && (a.size == 0 || memcmp(a.str, b.str, (size_t)a.size) == 0);
 }
 
@@ -511,7 +542,7 @@ static const Node node_nil = {
 
 internal Node *node_nil_get(void) { return (Node *)&node_nil; }
 
-internal B32 node_is_nil(const Node *node) { return node == NULL || node == &node_nil; }
+internal int node_is_nil(const Node *node) { return node == NULL || node == &node_nil; }
 
 internal Node *node_allocate(Arena *arena, Node *parent, String8 name, S32 value) {
     Node *node   = (Node *)arena_push(arena, sizeof *node);
@@ -584,8 +615,8 @@ internal EntityHandle entity_handle_make(U32 index, U32 generation) {
 }
 
 internal Entity *entity_get(EntityPool *pool, EntityHandle handle) {
-    B32 in_range  = handle.index > 0 && handle.index < pool->high_water_mark;
-    B32 same_life = in_range && pool->generation[handle.index] == handle.generation;
+    int in_range  = handle.index > 0 && handle.index < pool->high_water_mark;
+    int same_life = in_range && pool->generation[handle.index] == handle.generation;
     return same_life ? &pool->entities[handle.index] : (Entity *)&entity_nil;
 }
 
@@ -617,7 +648,9 @@ The names follow `module_noun_verb` with the noun being what the function acts o
 
 Why a separate `static const` nil instead of using slot 0 as the nil entity: slot 0 is pool memory, so it has to be writable, and `entity_get(pool, stale)->health -= 10` would silently corrupt every later stale lookup. The read-only nil turns that into a fault. If a design really needs the nil inside the pool (for example, the pool is saved or copied as one block and handles must resolve without outside data), initialize slot 0 with `entity_init(&pool->entities[0], EK_NIL, 0.0f, 0.0f)`, return it for stale handles, and `ASSERT(entity != &pool->entities[0])` before every write.
 
-In Rust or other ownership-typed languages, this same pattern (a generational arena with typed indices) is the idiomatic way around long-lived cross references.
+A batch function such as `entity_array_move` (section 4) must not run over `pool->entities` directly: that array holds free slots with stale data (still flagged `EF_MOVES`), slot 0, and uninitialized slots above `high_water_mark`. Either loop over `[1, high_water_mark)` and skip free slots (a per-slot `U8 live` array beside `generation`), or keep live entities packed in their own array, as section 10 does, and let the pool map handles to positions in it.
+
+In Rust this same pattern (a generational pool with typed indices) is the idiomatic way around long-lived cross references; section 12 has it.
 
 ## 7. Immediate-mode UI loop with one fat box type
 
@@ -629,8 +662,8 @@ Widget identity here is a pointer to anything unique (Steenberg's Seduce uses th
 typedef struct UIInput {
     F32 mouse_x;
     F32 mouse_y;
-    B32 mouse_down;      /* held this frame */
-    B32 mouse_pressed;   /* went down this frame */
+    U8  mouse_down;      /* held this frame */
+    U8  mouse_pressed;   /* went down this frame */
 } UIInput;
 
 typedef struct UI {
@@ -676,9 +709,9 @@ typedef struct UIBox {
 
 /* Interaction comes back as a struct, not a bool (Fleury's UI_Signal). */
 typedef struct UISignal {
-    B32 hovering;
-    B32 pressed;
-    B32 clicked;
+    U8 hovering;
+    U8 pressed;
+    U8 clicked;
 } UISignal;
 
 internal void ui_init(UI *ui) {
@@ -690,7 +723,7 @@ internal void ui_init(UI *ui) {
     ui->active              = NULL;
 }
 
-internal B32 ui_rectangle_contains(UIRectangle rectangle, F32 x, F32 y) {
+internal int ui_rectangle_contains(UIRectangle rectangle, F32 x, F32 y) {
     return x >= rectangle.x && x < rectangle.x + rectangle.width &&
            y >= rectangle.y && y < rectangle.y + rectangle.height;
 }
@@ -708,7 +741,7 @@ internal UIBox ui_box_make(U32 flags, const void *id, UIRectangle rectangle, con
 
 internal UISignal ui_box_signal_compute(UI *ui, const UIBox *box) {
     UISignal signal;
-    B32 over;
+    int over;
     signal.hovering = 0;
     signal.pressed  = 0;
     signal.clicked  = 0;
@@ -717,7 +750,7 @@ internal UISignal ui_box_signal_compute(UI *ui, const UIBox *box) {
     if (over && (ui->active == NULL || ui->active == box->id)) ui->hot = box->id;   /* no hover look while another widget is held */
     if (ui->active == box->id) {
         if (!ui->input.mouse_down) {         /* released */
-            signal.clicked = over;
+            signal.clicked = (U8)over;       /* over is 0 or 1: the cast only narrows */
             ui->active = NULL;
         }
     } else if (over && ui->input.mouse_pressed && ui->active == NULL) {   /* press must start on it */
@@ -728,7 +761,7 @@ internal UISignal ui_box_signal_compute(UI *ui, const UIBox *box) {
             ui->active = NULL;
         }
     }
-    signal.hovering = over;
+    signal.hovering = (U8)over;
     return signal;
 }
 
@@ -742,7 +775,7 @@ internal void ui_box_draw(const UI *ui, const UIBox *box) {
 }
 
 /* Widgets are helpers that choose flags. ui_button_draw draws a button and reports a click. */
-internal B32 ui_button_draw(UI *ui, const void *id, UIRectangle rectangle, const char *label) {
+internal int ui_button_draw(UI *ui, const void *id, UIRectangle rectangle, const char *label) {
     UIBox box = ui_box_make(UBF_CLICKABLE | UBF_DRAW_BACKGROUND | UBF_DRAW_BORDER | UBF_DRAW_TEXT,
                             id, rectangle, label);
     UISignal signal = ui_box_signal_compute(ui, &box);
@@ -778,7 +811,7 @@ Casey Muratori's method: write the specific code, and compress at the second rea
 Before: one panel, everything inline. This is the correct first draft.
 
 ```c
-typedef struct Movement { B32 walk_fast; F32 speed; } Movement;
+typedef struct Movement { U8 walk_fast; F32 speed; } Movement;
 
 internal void movement_panel_draw_inline(UI *ui, Movement *movement, F32 x, F32 y) {
     F32 row_height = 28, width = 160;
@@ -813,16 +846,16 @@ internal UIRectangle panel_layout_row_next(PanelLayout *layout) {
     return row;
 }
 
-internal B32 panel_button_draw(UI *ui, PanelLayout *layout, const void *id, const char *label) {
+internal int panel_button_draw(UI *ui, PanelLayout *layout, const void *id, const char *label) {
     return ui_button_draw(ui, id, panel_layout_row_next(layout), label);
 }
 
 /* A new layer on top. panel_button_draw is left untouched (no holes in granularity). */
-internal void panel_toggle_draw(UI *ui, PanelLayout *layout, B32 *value, const char *on, const char *off) {
+internal void panel_toggle_draw(UI *ui, PanelLayout *layout, U8 *value, const char *on, const char *off) {
     if (panel_button_draw(ui, layout, value, *value ? on : off)) *value = !*value;
 }
 
-typedef struct Camera { B32 invert_y; F32 field_of_view; } Camera;
+typedef struct Camera { U8 invert_y; F32 field_of_view; } Camera;
 
 internal void movement_panel_draw(UI *ui, Movement *movement, F32 x, F32 y) {
     PanelLayout layout = panel_layout_begin(x, y, 160);
@@ -881,10 +914,10 @@ internal void message_list_push(Arena *arena, MessageList *list, U64 line, const
    through. Blank lines are skipped on purpose; a trailing '\r' (CRLF) is ignored. */
 internal IntegerParseResult integer_lines_parse(Arena *arena, String8 text) {
     IntegerParseResult result;
-    U64 maximum_lines, line, start, i, j;
+    U64 maximum_lines, line, start, i, j, magnitude;   /* counts, positions, digits: unsigned */
     String8 line_text;
-    S64 sign, magnitude, value;   /* S64: no signed-overflow UB, and -2147483648 fits */
-    B32 valid;
+    S64 value;   /* signed, because negative values are meaningful here; -2147483648 fits */
+    int negative, valid;   /* booleans: int, as C's ! and comparisons produce */
     U8 character;
 
     maximum_lines = 1;
@@ -902,18 +935,18 @@ internal IntegerParseResult integer_lines_parse(Arena *arena, String8 text) {
         i += 1;   /* skip newline */
         if (line_text.size && line_text.str[line_text.size - 1] == '\r') line_text.size -= 1;
 
-        sign = 1;
+        negative = 0;
         magnitude = 0;
         j = 0;
-        if (line_text.size && line_text.str[0] == '-') { sign = -1; j = 1; }
+        if (line_text.size && line_text.str[0] == '-') { negative = 1; j = 1; }
         valid = j < line_text.size;
         for (; j < line_text.size; j += 1) {
             character = line_text.str[j];
             if (character < '0' || character > '9') { valid = 0; break; }
-            magnitude = magnitude * 10 + (S64)(character - '0');
-            if (magnitude > (S64)S32_MAX + 1) { valid = 0; break; }   /* stop before S64 can overflow */
+            magnitude = magnitude * 10 + (U64)(character - '0');
+            if (magnitude > (U64)S32_MAX + 1) { valid = 0; break; }   /* stop long before U64 could wrap */
         }
-        value = sign * magnitude;
+        value = negative ? -(S64)magnitude : (S64)magnitude;   /* magnitude is small here: the casts are exact */
         if (valid && (value < S32_MIN || value > S32_MAX)) valid = 0;
         if (valid) {
             result.values[result.count] = (S32)value;
@@ -987,7 +1020,9 @@ internal void particle_set_integrate(ParticleSet *set, F32 delta_time) {
    no branch in the loop. Removal swaps the last live item into the hole. */
 internal void particle_set_remove(ParticleSet *set, U32 index) {
     U32 last;
-    ASSERT(index < set->count);   /* also rules out count == 0, where last would wrap */
+    ASSERT(index < set->count);   /* a caller bug, caught in APP_SLOW builds; it also rules out
+                                     count == 0, where last would wrap. Add a real check if
+                                     data, not code, chooses the index. */
     last = set->count - 1;
     set->x[index]          = set->x[last];
     set->y[index]          = set->y[last];
@@ -1001,7 +1036,7 @@ internal void particle_set_remove(ParticleSet *set, U32 index) {
 
 Notes from the DOD research:
 - Keep AoS when fields are always used together; SoA only pays when access is partial.
-- In a typical web app with small N, these layout tricks rarely matter. What carries over is "know your data", batching (one query for N rows instead of N queries), common case first, and plain data plus functions.
+- With small N, as in most application code, these layout tricks rarely matter. What carries over is "know your data", batching (one query for N rows instead of N queries), common case first, and plain data plus functions.
 - Measure before and after. In the Zig AST rework, cache misses actually went up while instructions, cycles and wall time went down. "DOD always reduces cache misses" is not a safe claim.
 
 ## 11. Unity build and one build script
@@ -1033,257 +1068,85 @@ Optional hot reload (Handmade Hero day 21): build `app.c` as a shared library ex
 
 Trade-offs to keep in mind: a unity build makes one large translation unit (more memory per compile) and file-local `static` names can collide. Critics exist ("The Poison of Unity Builds", 2025). In a codebase that already has a working build system, don't replace it unasked.
 
-## 12. htmx: locality of behaviour, template fragments, HATEOAS
+## 12. Low-level translations: C++, Zig, Odin, Rust
 
-The skill's web default when the use case fits (online, shaped like documents, CRUD or navigation, no offline need, no high-frequency interaction). The behaviour is on the element that has it. The server returns HTML, and the HTML carries the actions that are currently allowed.
+The ideas in sections 1-11 carry over; the C spelling doesn't have to. In each language, follow its idioms and the codebase, and keep the same decisions: the caller picks lifetimes, cross-references are typed indices with generations, variants follow how their features combine, structs are filled in by one function that names every field, and unsigned types hold counts, sizes and indices.
 
-```html
-<!-- contacts.html : the feature's markup in one file.
-     CSRF: state-changing hx-post requests need a token, e.g. on <body>:
-     hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' (use your framework's name). -->
-<table>
-  <tbody id="contacts">
-    {% block rows %}{% for c in contacts %}
-      {% block contact_row scoped %}  {# scoped: lets the block see the loop variable c #}
-      <tr id="contact-{{ c.id }}">
-        <td>{{ c.name }}</td>
-        <td>{{ c.email }}</td>
-        <td>
-          {% if c.archived %}
-            <button hx-post="/contacts/{{ c.id }}/unarchive"
-                    hx-target="#contact-{{ c.id }}" hx-swap="outerHTML">Unarchive</button>
-          {% else %}
-            <button hx-post="/contacts/{{ c.id }}/archive"
-                    hx-target="#contact-{{ c.id }}" hx-swap="outerHTML">Archive</button>
-          {% endif %}
-        </td>
-      </tr>
-      {% endblock %}
-    {% endfor %}{% endblock %}
-  </tbody>
-</table>
+**C++.** Write C-style C++: the C above compiles as C++98, C++11 and C++17 unchanged, which is why allocations carry a cast. Structs, free functions, enum plus `switch`, arenas, pointer-plus-count views (`std::span` in C++20 code that has it). For a closed set use a tag plus a union, or `std::variant` where the codebase already does. Avoid deep inheritance, virtual calls in hot loops, and an RAII wrapper or `new` per small object; one arena with one release replaces them. Standard containers are fine away from hot paths. Integers follow the C rule; container `size()` is unsigned, so index with `size_t`. Handmade code overloads operators for vector math and Steenberg bans it: follow the codebase.
 
-<input type="search" name="q" placeholder="Search"
-       hx-get="/contacts" hx-trigger="input changed delay:300ms, search"
-       hx-target="#contacts">
-```
+**Zig.** The language already leans this way. Functions that allocate take a `std.mem.Allocator` parameter; the caller passes an arena (`std.heap.ArenaAllocator`) for the result and, when the function needs temporary memory, a second allocator for scratch, the same explicit pair as `path_normalize`. Struct literals must name every field that has no default, so leave defaults off and get explicit initialization from the compiler; `undefined` marks memory you deliberately leave unset (Debug builds fill it with 0xAA). Use a tagged `union(enum)` with `switch` for a closed set, and a struct with a `kind` enum and a `flags` field for a fat struct (a `packed struct(u32)` of `bool`s is the idiomatic flag word). Handles are a struct of two `u32`s, or a non-exhaustive `enum(u32) { _ }` for a distinct index type. `std.MultiArrayList` gives SoA behind an AoS-like API. Errors are error unions; for result AND errors, return a struct holding the result and an error list. Unsigned overflow traps in Debug and ReleaseSafe builds, which catches mistakes but doesn't replace comparing before subtracting.
 
-The `{% block ... scoped %}` form is Jinja2 (and jinja2-fragments for Flask/FastAPI). Django needs a package such as django-render-block, whose semantics differ.
+**Odin.** Also native territory, with two differences from the skill's C. First, the implicit `context.allocator` and `context.temp_allocator`: by default, give functions that allocate an explicit `allocator: runtime.Allocator` parameter (and a scratch allocator parameter when they need temporary memory) rather than relying on the context, so the dependency shows in the signature; a codebase that leans on the context keeps it. Second, Odin zero-initializes every variable, so ZII is the language's grain there: keep it, still write one `entity_make` procedure that sets every field, and use `---` only for memory you deliberately leave uninitialized. Use `union` for closed sets (it carries its own tag), `bit_set[Entity_Flag; u32]` for flag words, `distinct u32` for typed indices, `#soa` arrays for SoA, and multiple return values for result AND errors. Odin's naming idiom is `Ada_Case` types and `snake_case` procedures; follow it.
 
-The archive endpoint renders just the `contact_row` fragment from the same template file (template fragments), not a separate partial file and not JSON. The search reuses `/contacts` and returns only the rows when htmx asks (htmx sends an `HX-Request` header), so no full page is fetched and thrown away per keystroke:
-
-```python
-# Pseudo-handlers: the shape matters, not the framework. Fragments: "rows" and "contact_row".
-def archive_contact(request, contact_id):
-    if not can_edit(request.user, contact_id):          # authorization on every id-taking endpoint
-        return forbidden()
-    contact = db.contacts.archive(contact_id)          # one data-store access, parameterized SQL inside
-    log.info("contact.archived", req_id=request.id, contact_id=contact_id)
-    return render_fragment("contacts.html", "contact_row", c=contact)
-
-def list_contacts(request):
-    contacts = db.contacts.search(request.args.get("q", ""))
-    if request.headers.get("HX-Request"):
-        return render_fragment("contacts.html", "rows", contacts=contacts)   # a block around the for loop
-    return render("contacts.html", contacts=contacts)
-```
-
-What this buys you:
-- Reading the button tells you what it does (locality of behaviour). There is no `app.js` that binds a click handler by id from somewhere else.
-- Which buttons exist is decided by the server (HATEOAS). The client never re-implements "archived contacts can't be archived again".
-- No build step, no client state store, no JSON API to version. The endpoint serves this one screen and can change freely.
-
-Where htmx fits poorly (per the essays): spreadsheet-like interdependencies, offline use, and per-mouse-move updates. When the whole app is like that, build it client-side in immediate-mode style (section 13). When it's one widget on a server-rendered page, use an island of client-side script. Keep its state in the DOM where possible (for example a hidden input) and talk to the rest of the page through events:
-
-```html
-<form hx-post="/items/reorder" hx-trigger="end">
-  <ul class="sortable">  <!-- a small sortable library fires 'end' on drop -->
-    <li><input type="hidden" name="item" value="3">Milk</li>
-    <li><input type="hidden" name="item" value="7">Eggs</li>
-  </ul>
-</form>
-```
-
-## 13. Client-side immediate-mode web UI, when server rendering doesn't fit
-
-For offline apps, editors, visualizations and anything with high-frequency interaction, build a client-side app in immediate-mode style rather than reaching for a framework. State is plain data. One `render(state)` function redraws the whole UI from it on every update. Input is handled where each widget is drawn, by checking hot and active ids, as in section 7. The only cross-frame UI state is `hot` and `active`.
-
-```html
-<!doctype html>
-<canvas id="app" width="480" height="240"></canvas>
-<script>
-"use strict";
-// Application state: plain data, the single source of truth. Easy to log, save or diff.
-const state = { count: 0, items: ["Milk", "Eggs", "Bread"], selected: -1 };
-
-// UI state: this frame's input plus hot/active ids. Nothing else is kept between frames.
-const ui = { mouseX: -1, mouseY: -1, down: false, pressed: false, hot: null, active: null, changed: false };
-
-const canvas = document.getElementById("app");
-const context = canvas.getContext("2d");
-
-function inside(rectangle, x, y) {
-  return x >= rectangle.x && x < rectangle.x + rectangle.width &&
-         y >= rectangle.y && y < rectangle.y + rectangle.height;
-}
-
-// Draws a button and reports a click (press and release both on it).
-function button(id, rectangle, label) {
-  const over = inside(rectangle, ui.mouseX, ui.mouseY);
-  let clicked = false;
-  if (over && (ui.active === null || ui.active === id)) ui.hot = id;
-  if (ui.active === id) {
-    if (!ui.down) { clicked = over; ui.active = null; }
-  } else if (over && ui.pressed && ui.active === null) {
-    ui.active = id;
-  }
-  context.fillStyle = ui.active === id ? "#404040" : ui.hot === id ? "#606060" : "#505050";
-  context.fillRect(rectangle.x, rectangle.y, rectangle.width, rectangle.height);
-  context.fillStyle = "#ffffff";
-  context.fillText(label, rectangle.x + 8, rectangle.y + rectangle.height / 2);
-  if (clicked) ui.changed = true;
-  return clicked;
-}
-
-// The whole UI, from state, every update. Showing or hiding is an if.
-function render(appState) {
-  ui.hot = null;
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  context.textBaseline = "middle";
-  context.font = "14px sans-serif";
-  if (button("add", { x: 10, y: 10, width: 120, height: 28 }, `Clicked ${appState.count}`)) appState.count += 1;
-  appState.items.forEach((item, i) => {
-    const label = (i === appState.selected ? "> " : "") + item;
-    if (button("item:" + item, { x: 10, y: 50 + i * 32, width: 160, height: 28 }, label)) appState.selected = i;
-  });
-  if (appState.selected >= 0 && button("clear", { x: 180, y: 10, width: 120, height: 28 }, "Clear selection")) {
-    appState.selected = -1;
-  }
-  if (!ui.down) ui.active = null;   // the active widget may have disappeared
-}
-
-function update() {
-  ui.changed = false;
-  render(state);
-  ui.pressed = false;
-  if (ui.changed) render(state);   // show the effect of this input immediately
-}
-
-// Pointer capture keeps move and up events coming to the canvas after a drag leaves it,
-// so a release outside the canvas is tested at its real position and doesn't click.
-canvas.addEventListener("pointermove", (event) => { ui.mouseX = event.offsetX; ui.mouseY = event.offsetY; update(); });
-canvas.addEventListener("pointerdown", (event) => {
-  canvas.setPointerCapture(event.pointerId);
-  ui.mouseX = event.offsetX; ui.mouseY = event.offsetY; ui.down = true; ui.pressed = true; update();
-});
-canvas.addEventListener("pointerup", (event) => { ui.mouseX = event.offsetX; ui.mouseY = event.offsetY; ui.down = false; update(); });
-canvas.addEventListener("pointercancel", () => { ui.down = false; ui.active = null; update(); });
-update();
-</script>
-```
-
-Notes:
-- Ids come from the data (`"item:" + item`), not from the position, so they stay stable when the list changes. Use a real key (a database id) when item labels can repeat.
-- This redraws on input only. For animation or live data, call `update` from `requestAnimationFrame` instead, and pass time in as a parameter so runs can be replayed (Victor).
-- A canvas has no built-in text input, accessibility tree, selection or browser find. For document-like or form-heavy screens, render DOM from state instead: one `render(state)` that rebuilds a container with `replaceChildren` (or patches a few nodes), with event handlers that change `state` and call `update`. Use a server-rendered page (section 12) when the screen is really a document.
-- Keep the liveness principles: every input shows its effect at once, state is visible (a debug panel that prints `JSON.stringify(state)` costs one line), and editing works by direct manipulation where it can.
-
-## 14. The same ideas outside C
-
-TypeScript: plain data plus functions, a switch over a closed union, named intermediates, render as a function of state. The variant rule is the same as in C (section 4): a discriminated union for a small closed set, and one object type with a `kind` and flags when features cut across kinds and combine (UI nodes, entities, game objects).
-
-```ts
-type Shape =
-  | { kind: "square"; side: number }
-  | { kind: "rectangle"; width: number; height: number }
-  | { kind: "circle"; radius: number };
-
-// A small closed set, so a union is fine here. If shapes grow cross-cutting
-// features (fill, outline, selection), switch to one type with a kind and flags.
-function area(shape: Shape): number {
-  switch (shape.kind) {
-    case "square":    return shape.side * shape.side;
-    case "rectangle": return shape.width * shape.height;
-    case "circle":    return Math.PI * shape.radius * shape.radius;
-  }
-}
-
-// Batch, not one at a time; intermediates are named so they can be printed.
-function totalArea(shapes: readonly Shape[]): number {
-  const areas = shapes.map(area);
-  const total = areas.reduce((sum, value) => sum + value, 0);
-  return total;
-}
-```
-
-Seeing the cases side by side shows what they share: a width and a height times a per-kind coefficient. That gives Muratori's form (`casey-muratori.md`), one type with a kind and shared fields, which is also the faster one for bulk work:
-
-```ts
-type ShapeKind = "square" | "rectangle" | "circle";
-type ShapeRecord = { kind: ShapeKind; width: number; height: number };   // a circle stores its radius in both
-
-const areaCoefficient: Record<ShapeKind, number> = { square: 1, rectangle: 1, circle: Math.PI };
-
-function recordArea(shape: ShapeRecord): number {
-  return areaCoefficient[shape.kind] * shape.width * shape.height;
-}
-```
-
-Python: batch lifetimes and batch queries instead of per-object work.
-
-```python
-# Don't: N+1 queries, one object per row, each loading its own relations.
-# for order in Order.objects.all(): total += order.customer.discount * order.amount
-
-# Do, in a Django codebase: one query, with the ORM the team already uses.
-from django.db.models import F, Sum
-total = (Order.objects.filter(created_at__gte=since)
-         .aggregate(total=Sum(F("amount") * F("customer__discount")))["total"] or 0)
-
-# Do, without an ORM (or when a profile shows the ORM path matters):
-# know the data, fetch it once, transform it as columns.
-rows = db.execute("""
-    SELECT o.amount, c.discount
-    FROM orders o JOIN customers c ON c.id = o.customer_id
-    WHERE o.created_at >= ?""", (since,)).fetchall()
-amounts   = [r[0] for r in rows]
-discounts = [r[1] for r in rows]
-total     = sum(a * d for a, d in zip(amounts, discounts))
-print(f"orders={len(rows)} total={total:.2f}")   # every action has a visible effect
-```
-
-Go: a per-request arena-like lifetime is a reusable buffer plus slices into it.
-
-```go
-// One growable buffer reused across requests; results are slices into it.
-type Scratch struct{ buf []byte }
-
-func (s *Scratch) Reset()               { s.buf = s.buf[:0] }
-func (s *Scratch) Append(b []byte) []byte {
-	start := len(s.buf)
-	s.buf = append(s.buf, b...)
-	return s.buf[start:len(s.buf):len(s.buf)]
-}
-```
-
-Note: if `append` reallocates, earlier slices keep pointing at the old backing array. That's safe in Go (the GC keeps it alive) but means "pointers stay stable" only holds if you size the buffer up front. Size it from known limits at startup, the Handmade way.
-
-Rust: indices and generations instead of `Rc<RefCell<T>>` graphs.
+**Rust.** Indices and generations instead of `Rc<RefCell<T>>` graphs, a fat struct with a flag word instead of a trait object per kind, an enum with `match` for a closed set, and `Option` and `Result` where C would use a nil object, because they are the language's idiom. Lifetimes are grouped with a `Vec` per lifetime, cleared and reused (`clear()` keeps the capacity), or a bump arena the project already uses. No `Default` derive on the fat struct: a struct literal must name every field, which is explicit initialization checked by the compiler.
 
 ```rust
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Handle { index: u32, generation: u32 }
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EntityKind { Player, Monster, Door }
 
-pub struct Pool<T> { items: Vec<(u32, Option<T>)>, free: Vec<u32> }
+// Features are bits in one unsigned word, not kinds (no bitflags crate needed).
+pub const ENTITY_MOVES: u32 = 1 << 0;
+pub const ENTITY_HAS_HEALTH: u32 = 1 << 1;
+pub const ENTITY_SOLID: u32 = 1 << 2;
 
-impl<T> Pool<T> {
-    pub fn get(&self, h: Handle) -> Option<&T> {
-        match self.items.get(h.index as usize) {
-            Some((g, Some(item))) if *g == h.generation => Some(item),   // `gen` is reserved in edition 2024
-            _ => None,
+#[derive(Clone, Copy, Debug)]
+pub struct Entity { pub kind: EntityKind, pub flags: u32, pub x: f32, pub y: f32, pub velocity_x: f32, pub velocity_y: f32, pub health: i32 }
+
+pub fn entity_make(kind: EntityKind, x: f32, y: f32) -> Entity {
+    let (flags, health) = match kind {
+        EntityKind::Player => (ENTITY_MOVES | ENTITY_HAS_HEALTH | ENTITY_SOLID, 100),
+        EntityKind::Monster => (ENTITY_MOVES | ENTITY_HAS_HEALTH, 30),
+        EntityKind::Door => (ENTITY_SOLID, 0),
+    };
+    Entity { kind, flags, x, y, velocity_x: 0.0, velocity_y: 0.0, health }   // every field, by name
+}
+
+// Batches, not single items: one loop asks about the feature, not the kind.
+pub fn entities_move(entities: &mut [Entity], delta_time: f32) {
+    for entity in entities.iter_mut().filter(|entity| entity.flags & ENTITY_MOVES != 0) {
+        entity.x += entity.velocity_x * delta_time;
+        entity.y += entity.velocity_y * delta_time;
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct EntityHandle { index: u32, generation: u32 }
+
+pub struct EntityPool { entities: Vec<Entity>, generations: Vec<u32>, free: Vec<u32> }
+
+impl EntityPool {
+    pub fn with_capacity(capacity: usize) -> EntityPool {
+        EntityPool { entities: Vec::with_capacity(capacity), generations: Vec::with_capacity(capacity), free: Vec::new() }
+    }
+
+    pub fn create(&mut self, kind: EntityKind, x: f32, y: f32) -> EntityHandle {
+        let entity = entity_make(kind, x, y);
+        if let Some(index) = self.free.pop() {
+            self.entities[index as usize] = entity;
+            return EntityHandle { index, generation: self.generations[index as usize] };
         }
+        let index = u32::try_from(self.entities.len()).expect("pool: more than u32::MAX entities");
+        self.entities.push(entity);
+        self.generations.push(0);
+        EntityHandle { index, generation: 0 }
+    }
+
+    // A stale handle gets None instead of whatever reused the slot.
+    pub fn get_mut(&mut self, handle: EntityHandle) -> Option<&mut Entity> {
+        let index = handle.index as usize;
+        if self.generations.get(index) != Some(&handle.generation) { return None; }
+        self.entities.get_mut(index)
+    }
+
+    pub fn destroy(&mut self, handle: EntityHandle) {
+        if self.get_mut(handle).is_none() { return; }
+        let generation = &mut self.generations[handle.index as usize];
+        *generation = generation.wrapping_add(1);   // every outstanding handle is now stale
+        self.free.push(handle.index);
     }
 }
 ```
 
-In Rust, returning `Option` here is the idiomatic choice. That's fine: the point is the handle-not-pointer design, not copying C's nil struct into a language that has a better local idiom.
+Unsigned habits in Rust: `usize` for lengths and indices, `u32` for ids and counts, and compare before subtracting or use `checked_sub` and `saturating_sub`. Debug builds panic on overflow, release builds wrap.
+
+The Zig and Odin notes are prose; no Zig or Odin compiler was available to test snippets. The Rust block builds with `rustc --edition 2021 -D warnings` (2021 or later: `u32::try_from` needs the 2021 prelude) and was run with a small test `main`. As in C, `entities` is private and holds free slots, so batch work over a pool goes through a packed array of live entities, not the pool's storage.

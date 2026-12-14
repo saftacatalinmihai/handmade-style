@@ -1,6 +1,6 @@
 # handmade-style
 
-A portable agent skill for writing simple, direct, data-oriented, performance-aware code. Works with Claude Code, Codex, opencode and any harness that reads markdown.
+A portable agent skill for writing simple, direct, data-oriented, performance-aware code in C and other low-level languages. Works with Claude Code, Codex, opencode and any harness that reads markdown.
 
 ## Quick install
 
@@ -19,16 +19,17 @@ Update later with `git -C <that path> pull`. Details and per-project installs ar
 
 ## What it is
 
-A portable agent skill for writing, reviewing and refactoring code in the tradition of:
+A C-first, low-level-first agent skill for writing, reviewing and refactoring code. Its main target is C, written as Dependable C (the C89 subset that means the same under every later standard). C-style C++, Zig, Odin and Rust get short adaptation notes. Other languages get the principles only (data first, simple code, few dependencies, explicit lifetimes where the language allows), applied through their own idioms. A small optional file covers hand-written server-rendered web apps.
+
+It follows the tradition of:
 
 - the Handmade community (Handmade Hero, Handmade Network)
-- Future of Coding (now Feeling of Computing)
-- data-oriented design (Mike Acton, Richard Fabian, Noel Llopis, Andrew Kelley)
+- Eskil Steenberg: Dependable C, explicit initialization, naming, debug allocators, format design
 - Casey Muratori: semantic compression, non-pessimization, API granularity, IMGUI
 - Ryan Fleury: arenas, nil structs, fat structs, immediate-mode UI (and ZII, as an alternative style)
-- Eskil Steenberg: dependable C, explicit naming, debug allocators, Marshal and format design
-- Bret Victor: immediate connection, show the data, direct manipulation
-- Carson Gross: grug brain, htmx essays, locality of behaviour, hypermedia
+- data-oriented design (Mike Acton, Richard Fabian, Noel Llopis, Andrew Kelley)
+- Bret Victor and Future of Coding (now Feeling of Computing): immediate connection, visible state
+- Carson Gross: grug brain, locality of behaviour, hypermedia
 
 The skill is plain markdown with no harness-specific tool names, so it should work with any agent that can read files.
 
@@ -36,7 +37,11 @@ The skill is plain markdown with no harness-specific tool names, so it should wo
 handmade-style/
   SKILL.md                 main instructions (frontmatter: name, description)
   references/
-    patterns.md            working code: portability header, arenas, String8, explicit init, fat structs, nil structs, handles, IMGUI, SoA, htmx, client-side IMGUI...
+    patterns.md            compile-tested C: portability header, unsigned habits, arenas, String8, explicit init,
+                           fat structs, nil structs, handles, IMGUI, compression, errors, SoA, unity build;
+                           plus C++, Zig, Odin and Rust translations
+    web.md                 optional: hand-written web apps (stdlib server, swap script, escape helper)
+                           and a client-side immediate-mode sketch
     handmade.md
     casey-muratori.md
     ryan-fleury.md
@@ -47,7 +52,7 @@ handmade-style/
     carson-gross-grug-htmx.md
 ```
 
-The references are condensed from research notes. Each one gives sources and URLs and flags anything that couldn't be verified. Attributions follow the corrections found during research. For example, Handmade Hero is retired, Future of Coding was renamed, and two htmx essays are by Alexander Petros rather than Carson Gross.
+The references are condensed from research notes. Each one gives sources and URLs and flags anything that couldn't be verified. For example, Handmade Hero is retired, Future of Coding was renamed, and two htmx essays are by Alexander Petros rather than Carson Gross.
 
 ## Installing
 
@@ -100,7 +105,11 @@ If the harness can't read files on demand, paste the body of `SKILL.md` into the
 
 ## Notes
 
-- The sources disagree in places. The skill owner has settled those disagreements, and the resulting defaults are listed in `SKILL.md`, Section 5: Muratori-style performance awareness with measurement, compression at the second instance, writing code yourself with a short list of justified, vendored dependencies, variants by how features combine (fat structs when features cut across kinds, the language's sum type for small closed sets), Dependable C with Steenberg's naming, explicit initialization rather than zero-fill (with a read-only nil object as the one exception), scratch arenas passed explicitly, immediate-mode UI (native, and client-side web where server-rendered hypermedia doesn't fit), and data-oriented code organization. They are the owner's choices, not claims that every source agrees.
-- `references/patterns.md` is written in those defaults (its C is Dependable C and is compile-tested). The per-source reference files describe each source in its own style, so Fleury's snippets, for example, use ZII, C99 and his own names. Each file notes where a skill default differs.
-- The skill puts the user's instructions and the existing codebase's conventions above its own preferences. It is meant to make agents write simpler, more direct code, not to rewrite projects into C-style code.
+- The sources disagree in places. The skill owner has settled those disagreements, and the resulting defaults are listed in `SKILL.md`, Section 5: Muratori-style performance awareness with measurement, compression at the second instance, writing code yourself with a short list of justified, vendored dependencies (crypto, password hashing, auth protocols, TLS, complex security-sensitive formats, media codecs, compression, font rasterization, database drivers), variants by how features combine (fat structs when features cut across kinds, sum types for small closed sets), Dependable C with Steenberg's naming, unsigned-by-default integers and no boolean typedef, explicit initialization rather than zero-fill (with a read-only nil object as the one exception), scratch arenas passed explicitly, immediate-mode UI through your own thin platform layer, and data-oriented code organization. They are the owner's choices, not claims that every source agrees.
+- `references/patterns.md` is written in those defaults; its C is compile-tested across C89 to C2x and as C++, and its Rust builds. The per-source reference files describe each source in its own style, so Fleury's snippets, for example, use ZII, C99 and his own names. Each file notes where a skill default differs.
+- The skill puts the user's instructions and the existing codebase's conventions above its own preferences. It is meant to make agents write simpler, more direct code, not to rewrite projects into C.
 - The Handmade Network's Essentials Jam (2026) bans AI-generated code. This skill doesn't claim the community endorses AI coding. It uses their principles to push agents toward small, readable code that a person can fully understand and own.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

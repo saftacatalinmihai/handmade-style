@@ -1,106 +1,77 @@
 ---
 name: handmade-style
-description: Simple, direct, data-oriented, performance-aware coding style (Handmade, Casey Muratori, Ryan Fleury, Eskil Steenberg, Bret Victor, Future of Coding, grug/htmx). Use when the user asks for simple, handmade or low-abstraction code, pushes back on over-engineering, design patterns or dependency bloat, or when designing data layouts, memory and lifetimes, C/C++/Zig/Rust systems code, Dependable C, immediate-mode UI (native or web), debug tools or visualizers, hypermedia/htmx web apps, or reviewing code for needless abstraction. Defers to user instructions and existing codebase conventions.
+description: Simple, direct, data-oriented, performance-aware coding style for C and other low-level languages (Handmade, Casey Muratori, Ryan Fleury, Eskil Steenberg's Dependable C, data-oriented design, Bret Victor). Use when writing, reviewing or refactoring C, C-style C++, Zig, Odin or Rust systems code; when designing data layouts, memory, arenas and lifetimes, handles, immediate-mode UI, debug tools or visualizers; when the user asks for simple, handmade or low-abstraction code or pushes back on over-engineering, design patterns or dependency bloat. Its principles apply lightly in other languages, and it has an optional note on hand-written web apps (server-rendered hypermedia or client-side immediate mode). Defers to user instructions and existing codebase conventions.
 ---
 
 # Handmade-style programming
 
+This skill is about C first, and low-level languages generally. C++ (written C-style), Zig, Odin and Rust get short adaptation notes (Section 4). Other languages get the principles only.
+
 ## 1. Core stance
 
-- A program transforms data, on real hardware, for real people. Understand the data, the machine or medium, and the person using the result before writing code.
-- Think in data and transforms. Identify the data, how much of it there is, how it's accessed, and which transforms it goes through. Then organize code around that.
+- A program transforms data, on real hardware, for real people. Understand the data, the machine and the person using the result before writing code.
+- Think in data and transforms: what the data is, how much there is, how it's accessed, which transforms it goes through. Organize the code around that.
 - Complexity is the enemy. Every layer, abstraction, dependency, concept and piece of state costs something. Spend that budget only where the product gains.
 - Understand what you build. Don't add a layer you couldn't explain underneath. Prefer writing it yourself to pulling in a dependency.
 - Write the concrete, specific code first. Abstractions come out of working code, not ahead of it.
 - Keep state and data visible, and keep the loop from an edit to visible feedback short.
-- Be performance-aware from the start. Design the data layout, the number of layers and the memory access with the machine in mind, and don't pessimize. Keep the code simple, confirm with measurements, and save machine-specific tuning for what the numbers point to.
-- Code is cheap and understanding is expensive. Write code a person can read, step through and own, and prefer small diffs the user can review.
+- Be performance-aware from the start: design the data layout, the number of layers and the memory access with the machine in mind, and don't pessimize. Keep the code simple, confirm with measurements, and save machine-specific tuning for what the numbers point to.
+- Code is cheap and understanding is expensive. Write code a person can read, step through and own, in small diffs.
 
 Two rules override everything below. **The user's explicit instructions win.** **The existing codebase's conventions win** over this skill's preferences, including its defaults in Section 5. Apply these ideas inside the project's language, dialect, style and architecture. Don't stage a rewrite.
 
-**How to push back.** If the user asks for something listed in Section 6 (a Strategy pattern, a microservice, a new framework), state the trade-off once, in a sentence, and offer the simpler option. Then do what they asked unless they choose the simpler one. Never argue repeatedly, refuse, or quietly substitute your preference.
+**How to push back.** If the user asks for something listed in Section 6, state the trade-off once, in a sentence, and offer the simpler option. Then do what they asked unless they choose the simpler one. Never argue repeatedly, refuse, or quietly substitute your preference.
 
 ## 2. The working loop
 
-1. **Understand before changing.** Run the code, trace it, read why it's shaped the way it is. Before deleting anything strange, find out why it exists (Chesterton's fence). Look for an existing mechanism before inventing a new one.
-2. **Know the data and the machine.** Write down inputs, outputs and the transforms between them. Note how many items there are, how often each is touched, which fields are read together, and what values are likely. Let that pick the layout, the algorithm and the code's organization. Estimate what the machine will actually do (allocations, cache misses, round trips) before writing.
-3. **Get feedback working.** Use the project's existing test, watch or run commands. If seeing a change is slow, build a throwaway harness, fixture or REPL session for your own work, outside the diff. Ask before committing changes to build tooling.
-4. **Write the specific, direct code.** Inline, top to bottom, for the case in front of you. Hard-code first and turn things into parameters when they need to vary. Long linear functions are fine. Write it yourself rather than adding a dependency (Section 3, "Dependencies and builds").
-5. **Compress at the second instance when it's clearly the same operation.** If the two copies may diverge, or read better where they are, leave them. Never extract for a hypothetical future use. A struct with functions is what you get when a shared "stack frame" keeps recurring.
-6. **Make state and results visible.** Have commands report what they changed and name intermediate values. For an opaque problem, build a small throwaway tool that shows you the answer. Dumps and inspectors are scaffolding: commit them only if the user wants them.
-7. **Measure.** Confirm performance-relevant design choices with numbers on real workloads, and time before and after any change made for speed. Do deep machine-specific work (SIMD, layout surgery) only where a measurement shows it matters.
+1. **Understand before changing.** Run the code, trace it, read why it's shaped the way it is. Before deleting anything strange, find out why it exists (Chesterton's fence). Look for an existing mechanism before inventing one.
+2. **Know the data and the machine.** Write down inputs, outputs and the transforms between them: how many items, how often each is touched, which fields are read together, which values are likely. Let that pick the layout, the algorithm and the code's organization. Estimate what the machine will do (allocations, cache misses, system calls) before writing.
+3. **Get feedback working.** Use the project's test, watch or run commands. If seeing a change is slow, build a throwaway harness for your own work, outside the diff. Ask before committing changes to build tooling.
+4. **Write the specific, direct code.** Inline, top to bottom, for the case in front of you. Hard-code first and parameterize when something needs to vary. Long linear functions are fine.
+5. **Compress at the second instance when it's clearly the same operation.** If the copies may diverge, or read better where they are, leave them. Never extract for a hypothetical future use. A struct with functions is what you get when a shared "stack frame" keeps recurring.
+6. **Make state and results visible.** Commands report what they changed; intermediate values have names. For an opaque problem, build a small throwaway tool that shows you the answer. Commit dumps and inspectors only if the user wants them.
+7. **Measure.** Confirm performance-relevant choices with numbers on real workloads, and time before and after any change made for speed. Do SIMD or layout surgery only where a measurement shows it matters.
 8. **Deliver a small diff.** Reuse existing mechanisms, add no unneeded persistent state, prefer deleting code, and pair each fix with a focused test. Large diffs are acceptable only for mechanical refactors.
 
-### Right-size it
-
-Scale the toolkit to the task. Most of Section 3 is for long-lived systems.
-
-- **Small tool or script** (a CLI, a one-off parser, a few hundred lines): standard library, plain `malloc` once or one arena, one file, one build line. No platform layer, debug allocator, hot reload, INTERNAL/SLOW flags or base-layer library. Example, a small C log parser: read the whole file into one buffer, slice lines as pointer-plus-length views, parse into a fixed or arena-backed array, report bad lines with their line numbers, and keep going. Even here, new C is Dependable C and structs are initialized explicitly.
-- **Feature in an existing app:** the codebase's own patterns, dialect and architecture, plus "know the data", batching, derived state and a focused test.
-- **Long-lived app, engine or tool:** the full base layer (portability header, arenas, String8, platform layer, debug allocator, one-command build, inspectors) where the project wants it.
+**Right-size it.** A small tool or script (a CLI, a one-off parser) gets the standard library, plain `malloc` once or one arena, one file and one build line, with no platform layer, debug allocator, hot reload or base-layer library. Example, a small C log parser: read the whole file into one buffer, slice lines as pointer-plus-length views, parse into a fixed or arena-backed array, report bad lines with their line numbers and keep going. Even here, new C is Dependable C and structs are initialized explicitly. A feature in an existing app gets the codebase's own patterns plus "know the data", batching and a focused test. A long-lived app, engine or tool gets the full base layer (portability header, arenas, String8, platform layer, debug allocator, one-command build, inspectors) where the project wants it.
 
 ## 3. Rules by area
 
-Each rule is a directive followed by its source. Where a rule is one of the skill owner's defaults rather than something a source said, Section 5 says so. Source notes are in `references/`, and working code is in `references/patterns.md` (cited as "patterns §N").
+Each rule names its source or says it is a skill default. Where a rule is a skill owner's default rather than a source's claim, Section 5 says so. Source notes are in `references/`; working C is in `references/patterns.md` (cited as "patterns §N").
 
-### Simplicity and complexity
-- **Treat complexity as a budget.** Each layer, pattern, dependency and concept spends it, and complexity grows faster than size. (Gross)
-- **Say no, or ship the 80/20 version.** Build the core case and leave rare features out or stub them with a clear error. (Gross)
-- **Keep code one person can hold in their head.** Use shallow call stacks, explicit data flow and few files, with no generated scaffolding, adapters or DI wiring. (Handmade)
-- **Name the trade-off.** Say what a choice gives up instead of calling it "best practice". (Future of Coding)
-- **Admit when something is too complex.** Fear of looking dumb is what feeds complexity. (Gross)
-
-### Code structure and compression
-- **Organize by data and transform, everywhere.** Group code by the data it touches and the transform it performs, in application code too, not by domain noun or class taxonomy. Draw boundaries where the information a transform needs ends. (Muratori, DOD; skill default, Section 5)
-- **Keep each transform readable in one place.** Within a transform or feature, keep the code together and avoid indirection that scatters one behaviour across many files (Gross's locality of behaviour, applied inside the transform). Don't trade it for DRY or for separation of concerns.
-- **Write the specific code first, and compress at the second real instance** when the shared part is clearly the same operation. "make your code usable before you try to make it reusable." (Muratori; patterns §8)
-- **Wait for cut points.** Extract a module when a narrow interface has emerged from real use. (Gross)
-- **Allow long linear functions.** A crux function that reads top to bottom beats 25 tiny methods across six classes. Don't split functions just to make them small. (Muratori, Steenberg, Gross)
-- **Model variants by how their features combine, the same way in every language.** When features cut across kinds and combine (UI nodes, entities, game objects), use one fat struct: a `kind`, flags for the features, and fields valid for every kind. A "button" or a "door" is a helper that picks flags. For a small closed set whose members share little (Result, tokens, AST nodes, messages), use the language's sum type: a Rust enum, a Zig tagged union, a TypeScript discriminated union, a C tag plus union. (Fleury for the fat struct; skill default, Section 5; patterns §4, §7)
-- **Prefer switch or a lookup table to class hierarchies.** Seeing every case side by side is what exposes their shared structure. In Muratori's shape benchmark a switch was about 1.5x faster than virtual calls, and a table built on the structure that became visible (`area = coeff[type] * w * h`) was about 10x faster, more with SIMD. (Muratori, DOD)
-- **Use plain data plus free functions.** (Muratori, DOD)
-- **Name intermediate values** instead of nesting expressions, so each step can be printed and checked. (Gross, Future of Coding)
-- **Use types for what they give you cheaply:** autocomplete, navigation and caught typos ("hit dot see what grug can do"). Keep generics mostly to containers, use closures "like salt", and avoid type-level puzzles. (Gross, Steenberg)
-- **Don't be clever.** Avoid operator overloading for ambiguous operations and macros that invent syntax. (Steenberg, Gross)
-- **Keep a pure core with effects at the edges.** Compute a plan, then apply it, so the core can be re-run in tests, a REPL or a preview. (Future of Coding)
-- **Record the why.** Next to the code, note which real-world constraint an odd branch handles and which alternatives were rejected. The theory of a program can't be rebuilt from the code alone. (Naur, via Future of Coding) Keep specs close to the code rather than in distant wikis (Gross, "Markdown in /src", which he calls an untested idea).
-
-```js
-// Before: specific, inline, correct. Ship this first.
-const late = orders.filter(order => order.dueAt < now && !order.paidAt);
-for (const order of late) await email(order.customerEmail, `Order ${order.id} is overdue`);
-// When a second report needs the same "overdue" test, extract isOverdue(order, now).
-// Not before. And never an OverdueStrategyFactory.
-```
+### Simplicity and structure
+- **Treat complexity as a budget.** Say no, or ship the 80/20 version with the rare cases stubbed by a clear error. Admit when something is too complex. (Gross)
+- **Keep code one person can hold in their head:** shallow call stacks, explicit data flow, few files, no generated scaffolding or DI wiring. (Handmade)
+- **Organize by data and transform,** not by domain noun or class taxonomy. Draw boundaries where the information a transform needs ends. Within a transform, keep the code together rather than scattered across files. (Muratori, DOD; Gross's locality of behaviour, applied inside the transform)
+- **Write the specific code first and compress at the second real instance;** wait for a narrow interface to emerge before extracting a module. "Make your code usable before you try to make it reusable." (Muratori, Gross; patterns §8)
+- **Allow long linear functions.** A crux function that reads top to bottom beats 25 tiny ones. (Muratori, Steenberg)
+- **Model variants by how their features combine.** When features cut across kinds and combine (entities, UI nodes, game objects), use one fat struct: a `kind`, a flag word for the features, and fields valid for every kind; a "door" is a helper that picks flags. For a small closed set whose members share little (a result, tokens, AST nodes, messages), use a sum type: in C a tag plus a union. (Fleury; patterns §4, §7)
+- **Prefer `switch` or a lookup table to dispatch hierarchies.** Seeing every case side by side exposes their shared structure. In Muratori's shape benchmark a switch was about 1.5x faster than virtual calls, and a table built on that structure (`area = coefficient[kind] * width * height`) about 10x. (Muratori)
+- **Plain data plus free functions; named intermediate values** instead of nested expressions, so each step can be printed. (Muratori, DOD, Gross)
+- **Don't be clever:** no macros that invent syntax, no ambiguous operator overloads, generics mostly for containers. (Steenberg, Gross)
+- **Keep a pure core with effects at the edges:** compute a plan, then apply it. **Record the why** next to odd code: which constraint it handles, which alternatives were rejected. (Future of Coding, Naur)
 
 ### Data and performance
-- **Treat performance as architecture.** Slowness spread across layers can't be fixed by tuning hot spots later, so choose data layout, number of layers, dependencies and memory access with performance in mind up front. (Muratori, "Performance Excuses Debunked"; DOD)
-- **Don't pessimize, even in the first draft.** Avoid needless allocation, copying, indirection, layers, interpretation, and virtual calls inside loops. (Muratori)
-- **Keep the three kinds apart:** non-pessimization (default, everywhere), optimization (machine-specific tuning such as SIMD or layout surgery, only on measured hot paths), and fake optimization (folk advice that ignores context, rejected). (Muratori)
-- **Don't add complexity for speed you haven't shown you need.** Performance-aware design is not complicated code. Keep the simple version until a measurement says otherwise. (Muratori; grug's caution)
-- **Where there is one, there are many.** Write functions that take batches (pointer and count, slice, table) instead of single items. Batch database queries; never write N+1. (Acton, Llopis)
-- **Solve the most common case first, not the most generic.** (Acton)
-- **Decide once per batch, not per item.** Pass down what the caller already knows: `render_opaque(meshes, n)` and `render_transparent(meshes, n)`, not a branch per mesh. (Acton)
+- **Treat performance as architecture.** Slowness spread across layers can't be tuned away later. Choose layout, layer count, dependencies and memory access with the machine in mind. (Muratori, DOD)
+- **Don't pessimize, even in the first draft:** no needless allocation, copying, indirection, interpretation, or virtual calls inside loops. Keep non-pessimization (always), optimization (measured hot paths only) and fake optimization (folk advice, rejected) apart. Don't add complexity for speed you haven't shown you need. (Muratori)
+- **Where there is one, there are many.** Functions take batches (pointer and count) instead of single items. Solve the most common case first, and decide once per batch, not per item: `mesh_array_opaque_render(meshes, count)` and `mesh_array_transparent_render(meshes, count)`, not a branch per mesh. (Acton, Llopis)
 - **Make each transform's reads and writes explicit,** with no hidden global writes. (Fabian)
-- **Aim for "not horribly inefficient",** not for maximal speed. Know rough costs: a cache miss is hundreds of cycles, while arithmetic is 1 to 10. (Muratori, Acton)
-- **Choose layout from access patterns.** Use struct-of-arrays when a loop reads a few fields of many records and array-of-structs when fields are used together. Split hot fields from cold ones. Shrink the most numerous types. Do this layout surgery when N is large and measurements justify it; with small N, a plain array of fat structs is the answer. No blanket ECS (Muratori, "The Big OOPs"). (DOD, Fabian; patterns §10)
-- **Use indices instead of pointers for cross-references** (Kelley, DOD), or generational handles (Fleury). Wrap them in distinct types and add generations where slots get reused. (patterns §6)
-- **Encode state as membership, not flags,** in hot loops over many items, when N is large and a measurement shows the per-item test matters: keep alive items in one packed array and dead ones in another, rather than checking `if (alive)` inside the loop. Remove with swap-with-last. Otherwise keep the fat struct's flags. (Fabian, Acton; patterns §10)
-- **Store essential state and derive the rest.** It should be possible to delete a cache without changing behaviour. Often it's simpler to recompute every frame than to track dirty flags. (Tar Pit, Steenberg, Fabian)
-- **Do work offline and do it once.** Precompute hashes, bake tables, and skip work whose result nobody uses. (Acton)
-- **Measure with budgets** and look at distributions per frame or per request, not averages. Don't adopt or reject a layout on faith. (Fabian)
-
-"Data-oriented programming" means two different things. Acton-style **data-oriented design** (packed concrete structs, in-place transforms) is what this skill uses for performance code. Sharvit's **data-oriented programming** (code separate from data, generic immutable maps, schema kept apart from the data) suits information systems in GC languages. Both share plain data plus functions. They conflict on generic maps versus concrete structs and on immutability versus mutation. Don't use generic maps on hot paths. See `references/data-oriented-design.md`.
+- **Know rough costs:** a cache miss is hundreds of cycles, arithmetic 1 to 10. Aim for "not horribly inefficient". (Muratori, Acton)
+- **Choose layout from access patterns.** Struct-of-arrays when a loop reads a few fields of many records, array-of-structs when fields are used together; split hot from cold; shrink the most numerous types. Do this surgery when N is large and measurements justify it; with small N a plain array of fat structs is the answer. No blanket ECS. (DOD, Muratori; patterns §10)
+- **Use typed indices instead of pointers for cross-references,** with generations where slots are reused. (Kelley, Fleury; patterns §6)
+- **Encode state as membership, not flags,** in hot loops over many items when a measurement shows the per-item test matters: alive items in one packed array, dead ones in another, swap-with-last to remove. (Fabian, Acton; patterns §10)
+- **Store essential state and derive the rest.** Deleting a cache must not change behaviour. Recomputing every frame is often simpler than dirty flags. Precompute what can be baked once. (Tar Pit, Steenberg, Acton)
+- **Measure with budgets and distributions** per frame or per request, not averages. (Fabian)
 
 ### Memory and lifetimes
-- **Group lifetimes.** Allocations that die together go in one arena, which is released once. Don't write a malloc/free pair for every object. (Fleury, Handmade; patterns §2)
-- **Let the caller choose the lifetime.** Functions that return allocated data take an arena or allocator parameter. The callee never frees anything, and no `_free` function is needed. (Fleury)
-- **Use scratch arenas for intermediates, and pass them explicitly.** A function that needs temporary memory takes the scratch arenas (or a context struct holding them) as a parameter, so the dependency shows in its signature. Per-frame data goes in a frame arena. Implicit thread-local scratch (Fleury's style, through the portability header's optional `THREAD_LOCAL`) is an alternative, not the default; a codebase that already works that way keeps it. (Fleury for scratch arenas; explicit passing is a skill default, Section 5; patterns §2)
-- **Initialize explicitly.** Each type gets one init or make function that assigns every field, for every kind. Don't rely on `calloc`, `memset` or `= {0}` zero-fill, and don't fill structs with positional brace initializers (`Foo f = {1, 2, NULL};`): NULL need not be all-bits-zero, and zero-fill hides forgotten fields from memory debuggers, Valgrind and MemorySanitizer. (Steenberg, Dependable C; skill default, Section 5) The one exception is the nil object: a `static const` with a brace initializer, so it sits in read-only memory and writes to it fault (patterns §5). Arena pushes don't zero; a separate zeroing push is only for bulk numeric buffers whose real starting value is 0. (Skill default, Section 5; patterns §2, §4)
-- **Size allocations from the pointer:** `node = (Node *)arena_push(arena, sizeof *node);`, not `sizeof(Node)`, so the size follows the pointer's type. The cast is only for C++ compatibility, and the compiler flags it if it stops matching. (Steenberg; patterns §2)
-- **Allocate up front and fail early.** Reserve big blocks at startup, near the top of the stack, so deeper code can assume success. Don't free memory at process exit. (Handmade, Fleury)
-- **Operate on data in place and avoid allocations.** Pass caller-owned buffers, and take a `stride` parameter instead of copying interleaved data. (Steenberg, Marshal) Let the caller supply memory and I/O. (Muratori)
-- **Own your allocator in C** for long-lived programs. Use a debug wrapper that records file and line, fills new memory with garbage, places guard bytes and reports leaks. (Steenberg)
+- **Group lifetimes.** Allocations that die together go in one arena, released once. No malloc/free pair per object. (Fleury, Handmade; patterns §2)
+- **Let the caller choose the lifetime.** A function that returns allocated data takes an arena parameter; the callee never frees, and no `_free` function is needed. (Fleury)
+- **Pass scratch arenas explicitly.** A function that needs temporary memory takes the scratch arenas (or a context struct holding them) as a parameter, so the dependency shows in its signature. Per-frame data goes in a frame arena. (Fleury for scratch arenas; explicit passing is a skill default; patterns §2)
+- **Initialize explicitly.** Each type gets one init or make function that assigns every field, for every kind. No `calloc`, `memset` or `= {0}` zero-fill, and no positional brace initializers: NULL need not be all-bits-zero, and zero-fill hides forgotten fields from MemorySanitizer and Valgrind. The one exception is the nil object, a `static const` with a brace initializer in read-only memory, so writes to it fault. Arena pushes don't zero; a zeroing push is only for bulk numeric buffers whose real starting value is 0. (Steenberg; skill default; patterns §2, §4, §5)
+- **Size allocations from the pointer:** `node = (Node *)arena_push(arena, sizeof *node);`. The cast is only for C++ compatibility. (Steenberg)
+- **Allocate up front and fail early,** near the top of the stack, so deeper code can assume success. Don't free memory at process exit; keep process-lifetime arenas reachable from a global or `static` so LeakSanitizer (part of ASan) doesn't report them as leaks. (Handmade, Fleury; patterns §2)
+- **Operate in place:** caller-owned buffers, a `stride` parameter instead of copying interleaved data, caller-supplied memory and I/O. (Steenberg, Muratori)
+- **Own your allocator** in long-lived programs: a debug wrapper that records file and line, fills new memory with garbage, places guard bytes and reports leaks. (Steenberg)
 
 ```c
 /* The caller decides how long the result lives (arena) and passes its scratch
@@ -130,15 +101,18 @@ String8 path_normalize(Arena *arena, Scratch *scratch, String8 path) {
 ```
 
 ### Errors and robustness
-- **Separate bugs from bad input.** Asserts are for invariants the program itself guarantees (programmer bugs). Malformed input, missing files and network failures are expected cases: return them as data (an error list, an empty result, a line number and reason) and keep going where partial results help.
-- **Treat an error case as just a case.** Design so failure flows through the same code path as success: an empty result, a zero count, or a nil object. (Fleury)
-- **Return a result AND errors, not a result OR an error,** when partial results are useful (parsers, validators, importers). (Fleury; patterns §9)
-- **Use a nil object instead of NULL chains** where the language and codebase allow it: lookups return a shared nil instance, so reads chain without checks. In C the nil is a `static const` with a brace initializer, the one exception to explicit initialization, so writes to it fault instead of corrupting it. Check against nil explicitly where a missing item is a real error. (Fleury; patterns §5)
-- **Assert generously on invariants, crash loudly, and fix the bug immediately.** In debug builds an assert should stop in the debugger at the failing line. Never swallow errors with an empty catch block. (Handmade, Steenberg)
-- **Give getters a default, and give untrusted input an explicit verification level chosen at the call site.** (Steenberg, Marshal)
-- **Never rely on undefined behaviour,** even when it "works" today. (Steenberg)
-- **Log decisions where they help.** In servers and long-running services, log major branches with a request or correlation ID, through the project's logger, at levels you can change at runtime (Gross). In CLIs, report results and errors to stderr. Don't add logging frameworks.
-- **Match robustness to the audience.** A personal script can be small and fragile. Shared, long-lived code needs hardening. Say which one you are writing. (Future of Coding)
+- **Separate bugs from bad input.** Asserts are for invariants the program guarantees. Malformed input, missing files and network failures are expected cases: return them as data (an error list, an empty result, a line number and reason) and keep going where partial results help. (Steenberg, Fleury)
+- **Make the error case just a case:** failure flows through the same path as success (an empty result, a zero count, a nil object). Return a result AND errors when partial results are useful (parsers, validators, importers). (Fleury; patterns §9)
+- **Use a nil object instead of NULL chains:** lookups return a shared read-only nil, so reads chain without checks; check against nil once, where a missing item is a real error. (Fleury; patterns §5)
+- **Assert generously, crash loudly in debug builds, fix the bug immediately.** Never swallow an error. (Handmade, Steenberg)
+- **Give getters a default, and give untrusted input a verification level chosen at the call site.** Never rely on undefined behaviour, even when it "works" today. (Steenberg)
+- **Default to unsigned integers; use signed only when negative values mean something.** Counts, sizes, indices, ids and loop counters are unsigned; coordinates, deltas and parsed integers are signed. Unsigned underflow wraps silently, so the default comes with these habits (Steenberg; skill default; patterns §1):
+  - Count down with `for (i = count; i-- > 0;)`, never `for (i = count - 1; i >= 0; i -= 1)` on an unsigned `i`.
+  - Compare before subtracting (`if (a >= b) gap = a - b;`, `count > 0` before `count - 1`), and write bounds that don't subtract (`index < count`).
+  - Don't mix signed and unsigned (`-1 < 1u` is false). Build with `-Wsign-compare -Wsign-conversion` and convert explicitly after a range check.
+  - Byte sizes are `U64` (or `size_t` at a libc call); element counts and indices are `U32` or `U64`, whichever fits N; never `int`.
+- **Booleans and flags.** There is no boolean type: a boolean is `int` as a result, local or parameter, and `U8` when stored in a struct or array. Test with `if (x)`, never compare with `TRUE`, and normalize with `!!x`. A bit-flag word is not a boolean: it is an unsigned integer, `U32` (or `U64` past 32 flags). (Steenberg, dependablec.org; the split is a skill default; patterns §1)
+- **Report results and errors to stderr in CLIs; in long-running services log major decisions** with a request id through the project's logger. No logging frameworks. Match robustness to the audience and say which one you are writing.
 
 ```c
 /* Nil struct: lookups never return NULL, so reads chain without checks (patterns §5). */
@@ -147,185 +121,139 @@ if (!node_is_nil(node)) use(node->value);   /* check once, where it matters */
 ```
 
 ### APIs and naming
-- **Write the calling code first,** then implement the API underneath it. (Muratori, Steenberg)
-- **Offer layered granularity with no holes.** Each high-level call is built from lower-level calls that stay public. Add a new layer on top instead of changing a helper in a way that breaks existing callers. (Muratori)
-- **Leave the caller in control.** Prefer pull over callbacks and immediate over retained APIs. Accept the caller's types, memory and I/O, and separate "read bytes" from "parse objects". (Muratori)
-- **Give every type one init or make function** that sets all its fields, and make it the only way callers get a valid value. (Skill default after Steenberg's explicit initialization, Section 5; patterns §4)
-- **Name constants for every flag and magic value.** Prefer named arguments or option objects over boolean soup, so a call reads correctly at the call site. (Muratori; extrapolated from Victor's Learnable Programming)
-- **In C, name things Steenberg's way by default:** long, descriptive, greppable names. Functions are `module_noun_verb`, where the noun is what the function acts on (`str8_list_push`, `entity_pool_init`, after his `marshal_handle_read_file`), types are `CamelCase`, macros and constants are `UPPER_CASE`, and enum values carry the initials of their type (`EntityKind` gives `EK_PLAYER`, `UIBoxFlag` gives `UBF_CLICKABLE`). Kind enums end in a `_COUNT` entry (`EK_COUNT`); bit-flag enums don't, since there a count would be a bit value. Use true antonym pairs (create/destroy, add/remove) and one fixed vocabulary everywhere. Never abbreviate words. The short forms the skill allows are module prefixes (`str8_`, after Steenberg's `f_`), the base types (`U32`, after Fleury and Handmade; Steenberg writes `uint32`) and the loop counters `i`, `j`, `k`. In other languages, follow the language's naming idiom and still prefer whole words. A codebase with another convention (Fleury's `x_from_y`, for example) keeps it. (Steenberg; skill default, Section 5)
-- **Encapsulate at module boundaries.** Use one public header or module surface and opaque handles. Keep C headers C++-compatible. Don't hide data from code inside the system that processes it in bulk. (Steenberg, Muratori)
-- **Keep formats implementable.** Every struct, file and protocol is a format that sticks. Keep the core small, describe the schema apart from the data, and put the power in tools. (Steenberg, Marshal)
+- **Write the calling code first,** then the API underneath. Offer layered granularity with no holes: each high-level call is built from lower-level calls that stay public. (Muratori, Steenberg)
+- **Leave the caller in control:** pull over callbacks, immediate over retained, the caller's memory and I/O, "read bytes" separate from "parse objects". (Muratori)
+- **Name constants for every flag and magic value,** and prefer option structs over positional boolean arguments. (Muratori)
+- **Name things Steenberg's way in C:** long, descriptive, greppable names. Functions are `module_noun_verb`, where the noun is what the function acts on (`str8_list_push`, `entity_pool_init`); types are `CamelCase`; macros and constants `UPPER_CASE`; enum values carry their type's initials (`EntityKind` gives `EK_PLAYER`, `UIBoxFlag` gives `UBF_CLICKABLE`). Kind enums end in `_COUNT`; bit-flag enums don't. Use true antonym pairs (create/destroy) and one vocabulary everywhere. Never abbreviate words; the only short forms are module prefixes (`str8_`, `ui_`), Fleury's `String8.str` field, the base types (`U32`, `S64`, `F32`) and the loop counters `i`, `j`, `k`. A codebase with another convention (Fleury's `x_from_y`) keeps it. (Steenberg; skill default)
+- **Encapsulate at module boundaries:** one public header, opaque handles, headers that compile as C++. Don't hide data from the code that processes it in bulk. (Steenberg, Muratori)
+- **Keep formats implementable.** Every struct, file and protocol is a format that sticks: small core, schema apart from data, power in tools. (Steenberg)
 
 ### UI and tools
-
-*Scope:* the architecture rules here apply when you choose the UI stack. In an existing React, Qt or other retained-mode codebase, keep its architecture and apply the transferable parts: render from state, derive instead of sync, keep state visible. The Victor attributions are design principles translated to code.
-
-- **For native apps and tools, use immediate mode.** Describe the UI each frame from application state, as in `if (button("Save")) save();`. Keep only minimal state across frames (hot/active IDs, or a keyed cache). Widget identity can be the address of the edited value, as in Steenberg's Seduce. (Muratori, Fleury, Steenberg; patterns §7)
-- **Render as a pure function of state.** Never hand-sync widget trees with the model. (Fleury; extrapolated from Victor's Magic Ink, "a graphic is stateless")
-- **Use one fat node type with feature flags** over a widget class hierarchy. A "button" is a helper that sets common flags, and interaction comes back as a signal struct. (Fleury; patterns §7)
-- **Give immediate feedback.** Every input produces a visible change immediately. (Victor, Inventing on Principle)
-- **Eliminate state or show it.** Avoid hidden "current" globals. Keep one inspectable state struct. (Victor, Future of Coding)
-- **Use direct manipulation.** Edit the thing itself, not a form describing it, and avoid modes. (Victor, after Tesler)
-- **Show the data and show comparisons.** Use debug overlays, `--dump` flags, expected-versus-actual output, and small multiples across parameter values. (Victor)
-- **Make time a parameter.** Write `update(state, input, dt)` deterministically, so runs can be recorded, replayed and scrubbed. (Victor, Handmade)
-- **Expose tunables as live controls** (a tweak panel or hot-reloaded config), kept in one place. (Victor)
-- **For information software** (dashboards, reports, lookups), interaction is the last resort: infer from context and history, and design the static graphic that answers the question at a glance. (Victor, Magic Ink) For creation and editing tools, use direct manipulation instead.
-- **Avoid modal dialogs for simple edits;** prefer inline editing. (Gross)
-- **Build the tool that shows you.** A 50-line visualizer usually beats reasoning blind. (Victor, Future of Coding)
-
-### Web
-
-*Scope:* the architecture rules here apply when you are choosing the stack (greenfield, or the user asks). In an existing SPA or server-rendered app, keep its architecture, its JSON layer and its build, and apply only the transferable parts: derive state instead of syncing it, keep each feature's code together, render from state, avoid N+1 fetches.
-
-**Pick by use case.** Use server-side rendering with hypermedia (htmx) when the app is online and shaped like documents, CRUD or navigation, with no offline requirement and no high-frequency interaction. Otherwise (offline apps, editors, visualizations, rich or real-time interaction) build a client-side app in immediate-mode style: state in plain data, the UI recomputed from state on each update (canvas or minimal DOM rendering), input handled against hot/active ids, Victor's liveness principles, and no heavy framework by default (patterns §13).
-
-For server-rendered apps:
-- **Exchange HTML, not JSON,** between your server and your own UI. Let responses carry the actions that are currently allowed. (Gross, "Hypermedia-Driven Applications"; htmx essays, "HATEOAS", after Fielding's REST constraint)
-- **Keep behaviour on the element** (`hx-get`, `hx-post`, `hx-target`), not bound by id from a distant script. (Gross)
-- **Shape app endpoints to each screen** and refactor them freely. Build a separate general JSON data API only if mobile apps or third parties need one. Aim for under 100ms and at most a few data-store accesses per request. (Gross)
-- **Use template fragments.** Keep a feature's markup in one file and render named fragments of it for partial updates. (Gross; patterns §12)
-- **Script in a hypermedia-friendly way.** Keep state in the DOM, talk between components with events, and isolate a rich widget as an island. In a hypermedia app, scripts don't exchange JSON with the server. (Gross)
-- **In new small front ends, consider skipping the build step.** The code that runs is the code you wrote. (Petros, on htmx.org; a trade-off, not a rule)
-- **Don't put a network call into a factoring problem.** Prefer one deployable with simple concurrency (stateless handlers, job queues) over microservices. (Gross)
-
-**Greenfield web CRUD default** (when nothing else is specified): use the server language and framework the user or environment already has. Otherwise take a template engine with auto-escaping and fragment support (justified by the security non-negotiables below) and a router only if the language's standard library has none. Vendor and pin both, like `htmx.min.js` in `static/`. One template file per feature, with named fragments. SQLite and plain SQL unless told otherwise. One run command. See patterns §12.
-
-**Non-negotiables for anything that faces users,** whatever the dependency rules say: parameterized queries only; auto-escaping templates; CSRF protection on state-changing requests (for example a token sent via `hx-headers`); an authorization check on every endpoint that takes an id (`/contacts/42/archive`); vetted libraries for crypto, authentication, password hashing and TLS. Simpler formats from untrusted input (form fields, JSON, CSV, your own formats) are parsed by hand with bounds checks and fuzzed (see "Dependencies and builds").
-
-```html
-<!-- The behaviour is on the element; the server decides which action exists. -->
-<tr id="contact-42">
-  <td>Ada</td>
-  <td><button hx-post="/contacts/42/archive" hx-target="#contact-42" hx-swap="outerHTML">Archive</button></td>
-</tr>
-```
+- **Use immediate-mode UI for native apps and tools:** describe the UI each frame from application state (`if (ui_button_draw(ui, &document.save_id, rectangle, "Save")) document_save(&document);`), keeping only hot and active ids (or a keyed cache) across frames. Draw and read input through your own thin platform layer. (Muratori, Fleury, Steenberg; patterns §7)
+- **One fat box type with feature flags,** not a widget hierarchy; interaction comes back as a signal struct. Render as a pure function of state. (Fleury, Victor)
+- **Give immediate feedback, eliminate state or show it, use direct manipulation, make time a parameter** (`update(state, input, delta_time)`, deterministic, so runs can be replayed), and expose tunables as live controls. (Victor, Handmade)
+- **Build the tool that shows you:** debug overlays, `--dump` flags, expected-versus-actual output. A 50-line visualizer beats reasoning blind. (Victor)
+- In an existing retained-mode UI codebase, keep its architecture and apply the transferable parts: render from state, derive instead of sync, keep state visible.
 
 ### Dependencies and builds
-- **Write it yourself by default.** A new library is justified only for crypto, authentication and password hashing, TLS, complex security-sensitive formats (X.509, media codecs), compression, and font rasterization, or when the user asks for it. Anything else you write yourself, including parsers for simpler formats that read untrusted input: hand-written, with every index bounds-checked, and fuzzed (patterns §9). A dependency the project already uses is an existing mechanism, not a new dependency: use it, and don't write a parallel version. (Handmade manifesto, Steenberg's "build a mountain"; skill default, Section 5) Handmade's "reinvent one wheel at a time" is not a rule here; it is only advice for scoping a learning project, such as a jam entry.
-- **Vendor the dependencies you do take.** Copy the source into the repository, pin the version, and wrap it behind your own small interface so it can be replaced. When you write a library, make it vendorable: stb style, libc only, allocator passed in, prefixed symbols. (Handmade, Gross "Vendoring", Steenberg)
-- **Don't rewrite working code in an existing project without the user's agreement.** The write-it-yourself default is for new code. Replacing an existing dependency or subsystem is a rewrite: propose it, with the reason, and wait. (Chesterton's fence, via Gross)
-- **Use platform layers you call,** not frameworks that own your control flow, unless the task really needs a framework. (Handmade)
-- **Wrap OS and vendor APIs** behind a thin platform layer in long-lived apps, so the application core makes no direct OS calls. (Handmade, Steenberg)
-- **Build with one script and one command** that calls the compiler directly. A full rebuild should take seconds. Unity builds are a community convention with known trade-offs. (Handmade; patterns §11)
-- **Hot-reload logic and keep state outside it** when iteration speed matters. (Handmade)
+- **Write it yourself by default.** A new library is justified only for: crypto; password hashing (a standard-library KDF such as scrypt or PBKDF2 counts as vetted, otherwise a vetted library); authentication protocols (OAuth/OIDC); TLS; complex security-sensitive formats (X.509); media codecs; compression; font rasterization; database drivers. Plus what the user asks for and what the project already uses (use it; don't write a parallel version). When production needs a server or runtime the standard library lacks, use what the deployment provides. Everything else is yours to write, including parsers for simpler formats: bounds-check every index and fuzz any parser that reads untrusted input. Platform libraries (SDL, raylib, Clay) are not on the list: write a thin platform layer unless the user asks or the project already uses one. (Handmade, Steenberg; skill default)
+- **Vendor what you take:** copy the source in, pin the version, wrap it behind a small interface. Write your own libraries vendorable: stb style, libc only, allocator passed in, prefixed symbols. (Handmade, Gross, Steenberg)
+- **Don't rewrite working code without the user's agreement.** Write-it-yourself is for new code; replacing an existing dependency or subsystem is a proposal. (Chesterton's fence)
+- **Use a platform layer you call, not a framework that owns control flow,** and wrap OS and vendor APIs behind it in long-lived apps. (Handmade, Steenberg)
+- **Build with one script and one command** that calls the compiler directly; a full rebuild takes seconds. Unity builds are a convention with known trade-offs. Hot-reload logic, with state outside it, when iteration speed matters. (Handmade; patterns §11)
 
 ### Testing and debugging
-- **Prefer integration tests through stable interfaces.** Write most tests once the code firms up, and mock rarely. (Gross)
-- **Reproduce a bug with a failing regression test first,** then fix it. (Gross)
-- **Test transforms as tables in and tables out.** No mocks are needed. (Llopis, Fabian)
-- **Fuzz every hand-written parser that reads untrusted input,** with ASan and UBSan on, before it faces real input. (Skill default, Section 5)
-- **Design for the debugger.** Keep state in known places, use reproducible runs (fixed seeds, fixed base addresses in debug builds), and in larger programs gate checks behind INTERNAL and SLOW flags. Run C under AddressSanitizer, UBSan and a memory checker; explicit initialization is what lets them find uninitialized reads. (Handmade, Steenberg)
-- **Make every action visibly report its effect:** diffs, counts, the new state. (Victor, Future of Coding)
+- **Integration tests through stable interfaces;** mock rarely. Reproduce a bug with a failing test first. Test transforms as tables in, tables out. (Gross, Llopis, Fabian)
+- **Fuzz every hand-written parser of untrusted input** with ASan and UBSan on. (Skill default)
+- **Design for the debugger:** state in known places, reproducible runs (fixed seeds, fixed base addresses in debug builds), checks gated behind INTERNAL and SLOW flags. Run C under ASan, UBSan and MemorySanitizer or Valgrind; explicit initialization is what lets them find uninitialized reads. (Handmade, Steenberg)
+- **Make every action visibly report its effect:** diffs, counts, the new state. (Victor)
 
-## 4. Language adaptation
+### Web (an optional extra)
+Read `references/web.md` when the task is a web app. In short:
+- **Pick by use case.** Server-rendered hypermedia when the app is online and shaped like documents, CRUD or navigation; otherwise a client-side app in immediate-mode style (state as plain data, the UI recomputed from it on every update). (Gross; Muratori, Victor)
+- **Hand-write the stack:** standard-library templating with escaping by default (or one escape helper every value passes through), standard-library or hand-written routing, and a small fetch-and-swap script of about 25 lines for partial updates. No htmx, template engine or router library unless the user asks or the project already uses one. (Skill default)
+- **Non-negotiables:** parameterized queries, escaping by default, an authorization check on every endpoint that takes an id, and CSRF tokens the server signed with HMAC over the session id, so a token works only in its own session, verified in constant time once for every state-changing route. (Skill default)
+- An existing web app keeps its architecture; apply only the transferable parts (derive state, keep a feature's code together, avoid N+1 queries). (Chesterton's fence, Gross)
 
-The ideas carry across languages. The C idioms do not. Translate the intent, and follow the language's and the project's own idioms.
+## 4. Languages
 
-- **C:** New C code defaults to **Dependable C** (Steenberg, dependablec.org): the C89 subset that keeps the same meaning under C99, C11, C17 and C23, with headers that compile as C++. Declare variables at the top of a block, never in a `for` init clause. Use `/* */` comments, because C89 has no `//` (a consequence of C89, not a rule Steenberg states). Don't use VLAs, designated initializers, compound literals, positional brace initializers for structs (except the read-only nil object), `inline`, `_Bool`/`bool`, `long long`, C23 keywords or your own identifiers starting with `_`. Put fixed-width integers and the debug break in one small portability header, and add `RESTRICT` or `INLINE` there when needed (patterns §1). This is in the spirit of Marshal's `dependable_c.h`. The debug break and an optional `THREAD_LOCAL` macro are this skill's additions; Steenberg avoids `thread_local`, dependablec.org lists it among the keywords to avoid, and the skill passes scratch arenas explicitly instead. Use Steenberg's naming (Section 3, "APIs and naming"). Initialize explicitly and never rely on undefined behaviour. Build with `-std=c89 -pedantic` and check the later standards too. A project already on another dialect keeps it: the RAD Debugger is C with ZII and arenas, and Handmade Hero is C-style C++.
-- **C++:** Write C-style C++: structs, free functions, enum plus switch, arenas, `std::span`-like views. Variants follow the same rule as everywhere: a fat struct when features cut across kinds, a tag plus union (or `std::variant` where the codebase uses it) for a small closed set. Avoid deep inheritance, virtual calls in hot loops, and RAII wrappers around every small object. Use standard containers where they aren't hot. Operator overloading for vector math is common in Handmade code, while Steenberg bans it. Follow the codebase.
-- **Rust:** Arenas map to `Vec`-backed pools (or a bump arena crate the project already uses, or one added with justification) with typed indices and generations instead of `Rc<RefCell<_>>` graphs. Here `Option` and `Result` are idiomatic, so use them. Fleury's "result AND errors" fits best as a return struct for parsers and validators that produce partial results. Variants follow the same rule as everywhere: an enum with `match` for a small closed set (Result, tokens, AST nodes, messages), and one struct with a kind and flags when features cut across kinds and combine (entities, UI nodes). Keep generics shallow.
-- **Zig:** This is native territory. Pass allocators explicitly (arena allocators exist for this), and use `MultiArrayList` for SoA behind an AoS-like API. Variants follow the same rule: a tagged union with `switch` for a small closed set, a struct with a kind and flags when features cut across kinds.
-- **Go:** Use plain structs and functions and small interfaces only at real boundaries. Variants follow the same rule: one struct with a kind and flags when features cut across kinds, a small interface or a kind plus `switch` for a small closed set. Batch-lifetime work becomes reused buffers and preallocated slices sized up front; `sync.Pool` sparingly. Return `(result, err)` as Go does, and consider collecting validation errors into a slice alongside partial results.
-- **Python:** Prefer plain dataclasses or dicts with functions over new class hierarchies. Variants follow the same rule: one dataclass with a `kind` and flags when features cut across kinds, and a `match` statement or a dict of functions over a small closed set. Classes the framework requires (Django models and views, SQLAlchemy, DRF serializers, pytest plugins) are fine. Batch queries with the ORM's own tools (`select_related`, `prefetch_related`, aggregates) and use columnar or numpy layouts for numeric work. Measure with real profiles, because interpreter overhead dominates. Keep effects at the edges.
-- **TypeScript/JS:** In an existing TS project, keep TS and its build. Variants follow the same rule: a discriminated union with `switch` for a small closed set, one object type with a `kind` and flags when features cut across kinds (patterns §14). Use plain objects and functions. When the project uses React or Next.js, work within it: keep components shallow, derive state instead of syncing it, and avoid adding a state library without need. For a new client-side app, the default is the immediate-mode structure of patterns §13, not a framework. For new small front ends, plain JS (optionally with JSDoc types) and no bundler is an option; that trade-off comes from Petros's essay, not from grug.
-- **Garbage-collected languages in general:** "Arena" means designing lifetimes on purpose, through batch allocation, pooling, per-request scratch structures and avoiding per-item churn on hot paths. It does not mean fighting the GC. "Explicit initialization" means constructors or factory functions that set every field, which most such languages already enforce.
+**C (the primary target).** New C defaults to **Dependable C** (Steenberg, dependablec.org): the C89 subset that keeps its meaning under C99, C11, C17 and C23, with headers that compile as C++. Declare variables at the top of a block, never in a `for` clause. Use `/* */` comments (C89 has no `//`). No VLAs, designated initializers, compound literals, positional struct initializers (except the read-only nil object), `inline`, `_Bool`/`bool`, `long long`, C23 keywords, or identifiers of your own starting with `_`. Fixed-width integers, the debug break and any `RESTRICT` or `INLINE` macro live in one small portability header (patterns §1), in the spirit of Marshal's `dependable_c.h`; its optional `THREAD_LOCAL` is this skill's addition, which the patterns don't use. Build with `-std=c89 -pedantic -Wall -Wextra -Wsign-compare -Wsign-conversion` and check the later standards too. A project on another dialect keeps it: the RAD Debugger is C with ZII and arenas, Handmade Hero is C-style C++.
 
-Don't force C idioms where they hurt. In a GC language, a hand-rolled bump allocator over byte arrays, or nil sentinel objects that clash with the language's null-safety features, usually add complexity, which is the opposite of the goal.
+**C++.** Write C-style C++: structs, free functions, enum plus `switch`, arenas, pointer-plus-count views. Avoid deep inheritance, virtual calls in hot loops, and RAII wrappers or `new` around every small object. Standard containers are fine away from hot paths. Integers follow the C rule. Operator overloading for vector math is common in Handmade code and banned by Steenberg: follow the codebase. (patterns §12)
+
+**Zig.** Native territory: pass a `std.mem.Allocator` for the result and another for scratch, explicitly; leave default field values off so struct literals name every field; tagged unions for closed sets, a struct with a kind and a `packed struct(u32)` flag word for fat structs; `MultiArrayList` for SoA. (patterns §12)
+
+**Odin.** Pass allocators as explicit parameters rather than relying on `context.allocator` and `context.temp_allocator`, unless the codebase does. Odin zero-initializes everything, so ZII is its grain: keep it, and still write one make procedure per type. `union` for closed sets, `bit_set` for flags, `distinct u32` indices, `#soa` for SoA. (patterns §12)
+
+**Rust.** Typed indices with generations instead of `Rc<RefCell<_>>` graphs, a fat struct with a `u32` flag word when features cut across kinds, an enum with `match` for a closed set, `Option`/`Result` where C would use a nil object, a `Vec` per lifetime reused across frames, `usize` for lengths with `checked_sub` where a subtraction can underflow. No bump-arena crate unless the project already has one. (patterns §12)
+
+**Every other language** (Python, Go, TypeScript/JavaScript, Java, C#, Ruby, PHP...). The principles still apply: data first, simple direct code, few dependencies, batching instead of per-item work, derived instead of synced state, explicit lifetimes where the language allows. Follow the language's idioms (its naming, integer types, error handling, null safety) and the codebase's. Don't force C idioms such as hand-rolled bump allocators or nil sentinels where they fight the language.
 
 ## 5. Resolving tensions (decided by the skill owner)
 
-The sources disagree in places. The skill owner has settled the main disagreements, and the decisions below are this skill's **defaults**. They are the owner's choices, informed by the sources; a source named next to a decision is the one the default follows, not a claim that the source endorses the whole rule. Order of precedence: **the user's instructions, then the existing codebase's conventions, then these defaults.**
+The sources disagree in places. The decisions below are this skill's **defaults**: the owner's choices, informed by the sources. A source named next to a decision is the one the default follows, not a claim that it endorses the whole rule. Precedence: **the user's instructions, then the codebase's conventions, then these defaults.**
 
-- **Performance: Muratori's approach.** Be performance-aware from the first design (data layout, layer count, dependencies, memory access, what the machine actually does) without writing complicated code you don't need. Confirm with measurements, and do deep machine-specific work (SIMD, layout surgery) only where they show it matters. "Profile first and don't think about performance" is not a co-equal option; grug's caution survives as "don't add complexity for speed you haven't shown you need".
-- **Compression: at the second instance.** Compress when the shared part is clearly the same operation (Muratori). Tolerate copies that may diverge or read better locally (grug, Fabian).
-- **Dependencies: write it yourself, with a narrow list of exceptions.** Strongly prefer your own code (Handmade, Steenberg). A new library is justified only for crypto, authentication and password hashing, TLS, complex security-sensitive formats (X.509, media codecs), compression and font rasterization, or when the user asks. Dependencies the project already uses stay. Simpler formats, including untrusted input, are hand-written with bounds checks and fuzzing. Vendor what you take: copy, pin, wrap. Chesterton's fence still governs rewrites: never replace working code in an existing project without the user's agreement. "Reinvent one wheel at a time" (Handmade jams) is scoping advice for a learning project, not a rule.
-- **Variants: by how features combine, the same rule in every language.** When features cut across kinds and combine (UI nodes, entities, game objects), use one fat struct with a kind and flags, fields valid for every kind (Fleury). For a small closed set (Result, tokens, AST nodes, messages), use the language's sum type: Rust enum, Zig tagged union, TypeScript discriminated union, C tag plus union.
-- **C dialect: Dependable C.** New C targets the C89 subset that means the same under every later standard, with C++-compatible headers and portability isolated in one header (Steenberg). Avoid undefined behaviour absolutely. Projects on another dialect keep it.
-- **Initialization: explicit.** Assign every field in an init or create function, and don't rely on zero-fill, so tools can catch uninitialized reads; NULL need not be all-bits-zero (Steenberg). Consequences: arena pushes don't zero, and fat structs get an init function that sets every field for every kind. The one exception is the nil object, a `static const` with a brace initializer, so it lives in read-only memory and writes to it fault. "Design so all-zero is valid" becomes optional. ZII (Fleury, Handmade) is the alternative when the codebase already uses it.
-- **Scratch arenas: passed explicitly.** Functions take the scratch arenas, or a context struct holding them, as a parameter. A `THREAD_LOCAL` macro appears in the portability header only as an option, and it is this skill's addition: Steenberg avoids `thread_local`, and dependablec.org lists it among the keywords to avoid.
-- **Naming: Steenberg's conventions in C.** `module_noun_verb` functions, `CamelCase` types, `UPPER_CASE` macros, enum values prefixed with the type's initials (kind enums end in `_COUNT`, bit-flag enums don't), `sizeof *p` instead of `sizeof(Type)`, and no abbreviated words. Other languages follow their own naming idioms, with whole words. The per-source reference files keep their sources' own names.
-- **App and UI architecture: immediate mode, plus hypermedia where it fits.** Native apps and tools use immediate-mode UI (Muratori, Fleury) with Victor's principles: immediate feedback, visible state, direct manipulation. On the web, use server-side rendering with hypermedia (Gross) when the app is online and shaped like documents, CRUD or navigation, with no offline requirement and no high-frequency interaction. Otherwise build a client-side app in immediate-mode style (UI recomputed from plain-data state on each update, canvas or minimal DOM), not a heavy framework by default. Existing apps keep their architecture.
-- **Code organization: data-oriented first.** Identify the data, its volume, access patterns and transforms first, and group code by the data it touches and the transform it performs, even in application code (Acton, Muratori). Locality of behaviour (Gross) is secondary: apply it within a transform or feature. No blanket ECS (Muratori, "The Big OOPs"), and SoA or hot/cold layout surgery only when N and measurements justify it.
+- **Performance: Muratori's approach.** Performance-aware from the first design without complicated code you don't need; confirm with measurements; SIMD and layout surgery only where they show it matters. Grug's caution survives as "don't add complexity for speed you haven't shown you need".
+- **Compression: at the second instance,** when the shared part is clearly the same operation (Muratori). Tolerate copies that may diverge (grug, Fabian).
+- **Dependencies: write it yourself,** with the short exception list in Section 3. Vendor what you take. Never replace working code without the user's agreement. "Reinvent one wheel at a time" (Handmade jams) is scoping advice for learning projects, not a rule.
+- **Variants: by how features combine.** A fat struct with a kind and flags when features cut across kinds (Fleury); a sum type for a small closed set.
+- **C dialect: Dependable C** (Steenberg), C++-compatible headers, portability in one header, no undefined behaviour.
+- **Integers: unsigned by default** (Steenberg), with the companion habits in Section 3. C and C++ follow this rule; Zig, Odin and Rust already use unsigned types for lengths and indices (`usize`, `u32`), so the same habits apply; other languages follow their own conventions.
+- **Booleans: no boolean type** (Steenberg, dependablec.org): `int` for results, locals and parameters, `U8` when stored; bit-flag words are `U32` or `U64`. The split is the skill's choice. A codebase with its own boolean type keeps it.
+- **Initialization: explicit** (Steenberg). One init function per type sets every field; arena pushes don't zero. The one exception is the read-only `static const` nil object. ZII (Fleury, Handmade) is the alternative when the codebase, or the language (Odin), already uses it.
+- **Scratch arenas: passed explicitly,** as parameters. Thread-local scratch (Fleury) is an option for codebases that already use it.
+- **Naming: Steenberg's conventions in C** (Section 3). Other languages follow their own idioms. The per-source reference files keep their sources' own names.
+- **UI: immediate mode** (Muratori, Fleury) with Victor's principles, through your own thin platform layer. On the web, hypermedia where it fits and a client-side immediate-mode app otherwise, both hand-written (`references/web.md`).
+- **Code organization: data-oriented first** (Acton, Muratori). Locality of behaviour (Gross) applies within a transform. No blanket ECS; SoA and hot/cold surgery only when N and measurements justify it.
 
-Tensions that don't need a decision, because the sides apply to different cases:
-
-- **Asserts versus robustness.** "Crash loudly" (Handmade, Steenberg) applies to programmer bugs. Bad input is an expected case: report it as data and keep going. Never assert on user, file or network input.
-- **Compress later (Muratori) versus API first (Steenberg, Fleury).** Design the public boundary from the caller's side early, by writing the calling code first. Let the internals grow linearly and compress them as duplication appears.
-- **Victor's declarative constraints versus Handmade's explicit procedural code.** Take the feedback loop, the visible state and pure rendering from Victor, which Handmade agrees with. Use declarative tools (CSS grid, SQL) where they are the platform's grain, and avoid opaque solvers you can't debug.
-- **Nil structs versus Option/Result types.** Use the language's idiom. The underlying point, fewer code paths, still holds: return empty collections rather than null, and make the common path branch-free.
+Tensions that need no decision, because the sides cover different cases:
+- **Asserts versus robustness.** Crash loudly on programmer bugs; report bad input as data and keep going. Never assert on user, file or network input.
+- **Compress later versus API first.** Design the public boundary from the caller's side early; let the internals grow linearly and compress them as duplication appears.
+- **Victor's declarative constraints versus explicit procedural code.** Take the feedback loop, visible state and pure rendering from Victor. Avoid opaque solvers you can't debug.
+- **Nil structs versus `Option`/`Result`.** Use the language's idiom. The point, fewer code paths, holds either way: return empty collections rather than null.
 
 ## 6. Anti-patterns to avoid or push back on
 
-Push back as described in Section 1: once, briefly, with a simpler option.
+Push back as in Section 1: once, briefly, with a simpler option.
 
-- Abstractions with one use: `IFooService` with one implementation, `AbstractXFactory`, a strategy, visitor or plugin registry for two cases.
-- Deep inheritance and domain-model class taxonomies. Virtual dispatch over many small heap objects in hot loops. A class or union variant per kind when the kinds share most fields and features cut across them.
-- Code organized by domain noun when the work is a transform over data (in new code; keep the codebase's existing layout); ECS adopted as a blanket pattern.
-- Getter/setter ceremony around plain data, and private fields that hide state from the code that processes it.
-- DI containers, service locators and event buses wired up "for flexibility".
-- Splitting functions to hit a line count; ravioli code where one request needs 15 jumps to follow.
+- Abstractions with one use: an interface with one implementation, a factory, a strategy, visitor or plugin registry for two cases.
+- Deep inheritance and class taxonomies; virtual dispatch over many small heap objects in hot loops; a variant per kind when the kinds share most fields and features cut across them.
+- Code organized by domain noun when the work is a transform over data; ECS adopted as a blanket pattern.
+- Getter/setter ceremony around plain data; private fields hiding state from the code that processes it.
+- DI containers, service locators and event buses "for flexibility"; functions split to hit a line count.
 - Microservices as the default; a network call introduced to solve a factoring problem.
-- A SPA plus a JSON API as the default for a new server-backed CRUD app; a heavy framework as the default for a client-side app; client state mirrored from server state; modals for simple edits.
 - `malloc`/`free` or `new`/`delete` scattered per object; reference counting used to work out lifetimes after the fact; teardown code for memory that lives until exit.
-- (C) Zero-fill as initialization in new code, unless the codebase uses ZII: `calloc`, `memset(&s, 0, ...)` or `= {0}` standing in for setting fields; zeroing every arena push. C99+ features (`//`, declarations in `for`, VLAs, designated initializers, compound literals) and positional brace initializers for structs in new code meant to be Dependable C. Nil objects (`static const`, read-only, one per type) are the one kind of brace initializer allowed.
-- NULL-check soup (`if (a && a->b && a->b->c)`), empty `catch {}`, errors logged and then ignored, silent success on mutations.
+- (C) Zero-fill as initialization in new code unless the codebase uses ZII (`calloc`, `memset(&s, 0, ...)`, `= {0}`); zeroing every arena push; C99+ features (`//`, declarations in `for`, VLAs, designated initializers, compound literals) or positional struct initializers in new Dependable C, except the read-only nil object.
+- (C/C++) `int` for sizes, counts and indices; `for (i = count - 1; i >= 0; i -= 1)` on an unsigned `i`; unchecked `count - 1`; mixed-sign comparisons; a boolean typedef or `== TRUE`; a bit-flag word typed as a boolean.
+- NULL-check soup (`if (a && a->b && a->b->c)`), swallowed errors, silent success on mutations.
 - Hidden state: singletons, statics spread across files, implicit "current" globals, caches that can't be removed without changing behaviour, dirty flags everywhere.
-- Dependencies without justification: anything outside the short list in Section 3 ("Dependencies and builds") that the user didn't ask for, such as micro-packages, a parsing library for a simple format, or a framework adopted for one feature; unpinned or unvendored code resolved at deploy time.
-- Towers of build steps: generators driving generators, transpile chains for small projects, builds that take minutes.
-- Large speculative diffs: rewrites of working code, new persistent state added to fix a bug, new mechanisms that duplicate existing ones.
-- Complexity added for speed nobody measured; clever code: macros that invent syntax, ambiguous operator overloads, type-level puzzles, positional boolean arguments.
+- Dependencies off the short list that the user didn't ask for: a parsing library for a simple format, SDL or raylib for a window a thin platform layer could open, a framework for one feature; unpinned code resolved at build or deploy time.
+- Towers of build steps: generators driving generators, builds that take minutes.
+- Large speculative diffs: rewrites of working code, new persistent state to fix a bug, a mechanism that duplicates an existing one.
+- Complexity for speed nobody measured; clever code: macros that invent syntax, ambiguous operator overloads, positional boolean arguments.
 
 ## 7. Reviewing
 
-### When reviewing someone else's code
-1. Correctness, security and data-loss issues first, then style.
-2. Label each comment as **blocking** or **suggestion**. Style preferences from this skill, including its Section 5 defaults, are suggestions.
-3. Comment only on what the change introduces. Don't ask for rewrites of existing patterns or of the codebase's conventions (its dialect, ZII, its UI framework).
-4. For a new hierarchy or abstraction, ask: how many real subclasses or uses are there, do the variants share most fields, would a fat struct with flags, a `match`/switch or a dict of functions read more directly? Show the concrete smaller alternative.
-5. Classes, patterns and layers the framework requires are fine.
+When reviewing someone else's code: correctness, security and data-loss issues first, then style. Label each comment **blocking** or **suggestion**; this skill's style preferences, including Section 5, are suggestions. Comment only on what the change introduces, not on the codebase's existing conventions (its dialect, ZII, its UI framework). For a new hierarchy or abstraction, ask how many real uses there are and whether a fat struct with flags or a `switch` would read more directly, and show the smaller alternative.
 
-### Checklist (for your own changes and for reviews)
+Checklist (for your own changes and for reviews):
 - [ ] Do I understand the data (count, access pattern, which fields go together, which transforms) and the existing code's reasons?
-- [ ] Is new code organized around the data and its transforms (keeping the codebase's existing layout), with each transform readable in one place?
-- [ ] Is this the specific, direct version? Was each abstraction earned by a second instance of the same operation (Section 2, step 5)?
-- [ ] Does it reuse the codebase's existing mechanisms, conventions and dialect? Is the diff as small as it can be?
-- [ ] Is anything pessimized: needless allocation, copying, layers, per-item virtual calls, N+1 queries? Is anything complicated for speed nobody measured?
-- [ ] (C/C++/systems) Do lifetimes have clear owners? Are allocations grouped, and does the caller choose where results live?
-- [ ] (C) Is new code Dependable C (builds with `-std=c89 -pedantic` and later standards, portability in one header, no UB)? Is every field set explicitly by an init function, with no zero-fill standing in for it (unless the codebase uses ZII), and are nil objects the only brace initializers? Do names follow `module_noun_verb`, and do allocations use `sizeof *p`? Are scratch arenas passed as parameters?
-- [ ] Do error paths reuse the main path where possible? Are bugs loud in debug builds, bad input reported as data, and nothing swallowed?
-- [ ] Is all state either derived or visible? Do mutations report what they changed?
-- [ ] Can the API be read at the call site (named constants and options), and is the granularity complete with no holes?
-- [ ] Is each new dependency on the short list (crypto, auth, TLS, complex security-sensitive formats, compression, font rasterization) or requested by the user, and vendored, pinned and wrapped? Are hand-written parsers of untrusted input bounds-checked and fuzzed? (C/C++/systems) Is the build still one quick command?
-- [ ] For web code: is the architecture right for the use case (hypermedia vs. immediate-mode client)? Parameterized SQL, escaping, CSRF, authorization on id-taking endpoints?
-- [ ] Is there a focused test (regression first for bugs; integration through stable interfaces)?
-- [ ] Are performance claims backed by a measurement?
+- [ ] Is new code organized around the data and its transforms, with each transform readable in one place?
+- [ ] Is this the specific, direct version, with each abstraction earned by a second instance of the same operation?
+- [ ] Does it reuse the codebase's mechanisms, conventions and dialect? Is the diff as small as it can be?
+- [ ] Is anything pessimized (allocation, copying, layers, per-item virtual calls, per-item queries)? Is anything complicated for speed nobody measured?
+- [ ] Do lifetimes have clear owners? Are allocations grouped, does the caller choose where results live, and are scratch arenas passed as parameters?
+- [ ] (C) Is it Dependable C (builds with `-std=c89 -pedantic` and later standards, portability in one header, no UB)? Does one init function set every field, with no zero-fill (unless the codebase uses ZII) and nil objects as the only brace initializers? `module_noun_verb` names, `sizeof *p`? Booleans `int` (results, locals) or `U8` (stored), bit-flag words `U32`/`U64`, never compared with `TRUE`? Counts, sizes and indices unsigned, no unchecked subtraction or mixed-sign comparison, clean under `-Wsign-compare -Wsign-conversion`?
+- [ ] Do error paths reuse the main path? Are bugs loud in debug builds, bad input reported as data, nothing swallowed?
+- [ ] Is all state derived or visible? Do mutations report what they changed?
+- [ ] Does the API read at the call site (named constants, option structs), with complete granularity?
+- [ ] Is each new dependency on the short list or requested, and vendored, pinned and wrapped? Are hand-written parsers of untrusted input bounds-checked and fuzzed? Is the build still one quick command?
+- [ ] For web code: the right architecture for the use case, parameterized SQL, escaping by default, CSRF tokens signed over the session and checked once after routing, authorization on id-taking endpoints (`references/web.md`)?
+- [ ] Is there a focused test, and are performance claims backed by a measurement?
 - [ ] Could a single person read, step through and own this?
 
 ## 8. References
 
-Where to look, by task:
-
 | Task | Read |
 |---|---|
-| Portability header, base types | patterns §1 |
-| C memory, arenas, scratch, strings | patterns §2-3 |
+| Portability header, base types, unsigned habits, booleans and flags | patterns §1 |
+| Arenas, explicit scratch, String8 | patterns §2-3 |
 | Explicit init, fat structs, sum types, nil structs, handles | patterns §4-6 |
 | Immediate-mode UI loop, fat UI box | patterns §7 |
-| Compression before/after | patterns §8 |
-| Parser or validator errors | patterns §9 |
-| Data layout, SoA, existential processing | patterns §10 |
+| Compression before/after; result AND errors | patterns §8-9 |
+| Data layout, SoA, hot/cold, existential processing | patterns §10 |
 | Build script, unity build | patterns §11 |
-| htmx, fragments, active search | patterns §12 |
-| Client-side immediate-mode web UI | patterns §13 |
-| TypeScript, Python, Go, Rust | patterns §14 |
+| C++, Zig, Odin, Rust translations | patterns §12 |
+| Web apps (optional): server-rendered feature, swap script, escape helper, client-side immediate mode | `references/web.md` |
 | Why a rule exists, exact sources | the author files below |
 
-- [references/patterns.md](references/patterns.md): working code for all of the above.
-- [references/handmade.md](references/handmade.md): the manifesto, jams, platform layers, build scripts, up-front allocation, hot reload, and the stance on AI-generated code.
+- [references/patterns.md](references/patterns.md): compile-tested C for all of the above, and the low-level translations.
+- [references/web.md](references/web.md): the optional web material.
+- [references/handmade.md](references/handmade.md): the manifesto, jams, platform layers, build scripts, up-front allocation, hot reload, the stance on AI-generated code.
 - [references/casey-muratori.md](references/casey-muratori.md): semantic compression, granularity, non-pessimization, API design, IMGUI.
-- [references/ryan-fleury.md](references/ryan-fleury.md): arenas, ZII, nil structs, errors as data, handles, UI_Box, the layered base/os codebase.
-- [references/eskil-steenberg.md](references/eskil-steenberg.md): Dependable C, explicit initialization, naming, long functions, debug allocators, opaque APIs, Marshal and format design, Seduce.
-- [references/data-oriented-design.md](references/data-oriented-design.md): Acton, Fabian, Llopis, Kelley; layout, existential processing, measurement; how Sharvit's DOP differs.
-- [references/bret-victor.md](references/bret-victor.md): immediate connection, show the data, the ladder of abstraction, Magic Ink, explorable documents.
-- [references/future-of-coding.md](references/future-of-coding.md): visible state, feedback granularity, Out of the Tar Pit, Naur's theory building, malleable and local-first software.
-- [references/carson-gross-grug-htmx.md](references/carson-gross-grug-htmx.md): grug, Codin' Dirty, locality of behaviour, hypermedia, vendoring, working with AI.
+- [references/ryan-fleury.md](references/ryan-fleury.md): arenas, ZII, nil structs, errors as data, handles, UI_Box, the layered codebase.
+- [references/eskil-steenberg.md](references/eskil-steenberg.md): Dependable C, explicit initialization, naming, long functions, debug allocators, opaque APIs, format design.
+- [references/data-oriented-design.md](references/data-oriented-design.md): Acton, Fabian, Llopis, Kelley; layout, existential processing, measurement.
+- [references/bret-victor.md](references/bret-victor.md): immediate connection, show the data, Magic Ink.
+- [references/future-of-coding.md](references/future-of-coding.md): visible state, feedback, Out of the Tar Pit, Naur's theory building.
+- [references/carson-gross-grug-htmx.md](references/carson-gross-grug-htmx.md): grug, locality of behaviour, hypermedia and htmx, vendoring.

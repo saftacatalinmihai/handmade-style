@@ -14,7 +14,7 @@ Software is slow, bloated and fragile because programmers stack abstractions and
 
 It is a craft ethos, not a ban on libraries. The jams say to "freely use other people's code and other people's tools" because you "only want to reinvent one wheel, not all of them at once!"
 
-*Skill default differs:* the skill's dependency rule is narrower than the jams' advice. New libraries are justified only for crypto, authentication and password hashing, TLS, complex security-sensitive formats (X.509, media codecs), compression and font rasterization, when the user asks, or when the project already uses them (see `../SKILL.md`, Section 5). The snippets in this file are in Handmade Hero's own style (C-style C++, short names such as `f32` and `perm_size`, `Shape_Square` enum values, `Assert`); the skill's own C uses Dependable C and Steenberg's naming instead (`module_noun_verb`, enum values prefixed with the type's initials, no abbreviations; patterns.md).
+*Skill default differs:* the skill's dependency rule is narrower than the jams' advice. New libraries are justified only for crypto, password hashing, authentication protocols (OAuth/OIDC), TLS, complex security-sensitive formats, media codecs, compression, font rasterization and database drivers, when the user asks, or when the project already uses them (see `../SKILL.md`, Section 5). The snippets in this file are in Handmade Hero's own style (C-style C++, short names such as `f32` and `perm_size`, `Shape_Square` enum values, `Assert`, and its `b32` boolean type); the skill's own C uses Dependable C and Steenberg's naming instead (`module_noun_verb`, enum values prefixed with the type's initials, no abbreviations) and no boolean typedef: `int` for boolean results and `U8` for stored flags, after dependablec.org (patterns §1).
 
 ## Principles
 
@@ -26,7 +26,7 @@ Before adding a layer, library or framework, be able to explain what it does und
 ### Dependencies are liabilities
 Add one only when it saves substantial, hard work (font rasterization, a codec, a platform layer). Prefer small, vendored, single-file libraries. Don't add a package for something you could write in under an hour.
 
-*Skill default differs:* the skill goes further than the hour rule. It writes code itself by default and takes a new library only for the short list above (crypto, auth, TLS, complex security-sensitive formats, compression, font rasterization) or at the user's request. A codec qualifies; a third-party platform layer does not, unless the user asks or the project already uses one. Simpler formats, including untrusted input, are parsed by hand with bounds checks and fuzzing (see `../SKILL.md`, Section 5).
+*Skill default differs:* the skill goes further than the hour rule. It writes code itself by default and takes a new library only for the short list above (crypto, password hashing, authentication protocols (OAuth/OIDC), TLS, complex security-sensitive formats, media codecs, compression, font rasterization and database drivers) or at the user's request. A codec qualifies; a third-party platform layer does not, unless the user asks or the project already uses one. Simpler formats, including untrusted input, are parsed by hand with bounds checks and fuzzing (see `../SKILL.md`, Section 5).
 - Do: commit `third_party/stb_image.h`, pinned and readable.
 - Don't: `npm install is-odd`.
 
