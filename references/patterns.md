@@ -597,6 +597,7 @@ typedef struct EntityPool {
     U32    first_free;                               /* 0: free list is empty */
     U32    high_water_mark;                          /* slots [1, high_water_mark) have been used at least once */
     U32    live_count;
+    U32    retired_count;                            /* slots lost to generation wrap */
 } EntityPool;
 
 /* What nil and stale handles resolve to: read-only, like node_nil in section 5.
@@ -612,6 +613,7 @@ internal void entity_pool_init(EntityPool *pool) {
     pool->first_free      = 0;
     pool->high_water_mark = 1;
     pool->live_count      = 0;
+    pool->retired_count   = 0;
 }
 
 internal EntityHandle entity_handle_make(U32 index, U32 generation) {
@@ -622,11 +624,16 @@ internal EntityHandle entity_handle_make(U32 index, U32 generation) {
 }
 
 /* The pointer is valid until the next entity_destroy, which may move any
-   entity. Keep handles, not pointers, across destroys. */
+   entity. Keep handles, not pointers, across destroys. The last two checks
+   make any handle the pool did not hand out (garbage, a retired slot) resolve
+   to nil too: every slot below high_water_mark has a written slot_to_position. */
 internal Entity *entity_get(EntityPool *pool, EntityHandle handle) {
-    int in_range  = handle.index > 0 && handle.index < pool->high_water_mark;
-    int same_life = in_range && pool->generation[handle.index] == handle.generation;
-    return same_life ? &pool->entities[pool->slot_to_position[handle.index]] : (Entity *)&entity_nil;
+    U32 position;
+    if (handle.index == 0 || handle.index >= pool->high_water_mark) return (Entity *)&entity_nil;
+    if (pool->generation[handle.index] != handle.generation) return (Entity *)&entity_nil;
+    position = pool->slot_to_position[handle.index];
+    if (position >= pool->live_count || pool->position_to_slot[position] != handle.index) return (Entity *)&entity_nil;
+    return &pool->entities[position];
 }
 
 /* The handle of the entity at a dense position, for code that walks the array. */
@@ -673,7 +680,11 @@ internal void entity_destroy(EntityPool *pool, EntityHandle handle) {
     pool->generation[handle.index] += 1;   /* every outstanding handle is now stale */
     /* After 2^32 uses the generation wraps to 0, which is never handed out: retire
        the slot for good rather than let an old handle match it again. */
-    if (pool->generation[handle.index] == 0) return;
+    if (pool->generation[handle.index] == 0) {
+        pool->retired_count += 1;
+        ASSERT(pool->retired_count < ENTITY_POOL_CAPACITY / 4);   /* debug builds: make slow capacity loss loud */
+        return;
+    }
     pool->next_free[handle.index] = pool->first_free;
     pool->first_free = handle.index;
 }
@@ -689,7 +700,7 @@ internal void entity_destroy(EntityPool *pool, EntityHandle handle) {
 
 The names follow `module_noun_verb` with the noun being what the function acts on: `entity_create`, `entity_get` and `entity_destroy` act on an entity and take the pool it lives in; `entity_handle_get` and `entity_handle_make` produce a handle; `entity_pool_init` acts on the pool.
 
-What the packed layout costs: a lookup goes through one extra index (`slot_to_position`), a destroy copies one entity, dense order is not creation order, and an `Entity *` is good only until the next destroy. A slot whose generation wraps after 2^32 reuses is retired rather than reused, so the pool loses one slot per 2^32 destroys on it.
+What the packed layout costs: a lookup goes through one extra index (`slot_to_position`), a destroy copies one entity, dense order is not creation order, and an `Entity *` is good only until the next destroy. A slot whose generation wraps after 2^32 reuses is retired rather than reused, so the pool loses one slot per 2^32 destroys on it; `retired_count` tracks the loss and debug builds assert before it eats a quarter of the pool. A lookup costs two extra reads for the liveness check, which also turns forged or garbage handles into nil.
 
 Why a separate `static const` nil instead of a reserved pool entry: pool memory has to be writable, so `entity_get(pool, stale)->health -= 10` would silently corrupt every later stale lookup. The read-only nil turns that into a fault. If a design really needs the nil inside the pool (for example, the pool is saved or copied as one block and handles must resolve without outside data), add an `Entity nil_entity` field to the pool, initialize it with `entity_init(&pool->nil_entity, EK_NIL, 0.0f, 0.0f)`, return it for stale handles, and `ASSERT(entity != &pool->nil_entity)` before every write.
 
