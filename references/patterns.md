@@ -4,7 +4,7 @@ Working sketches of the techniques the skill refers to. The C follows the skill'
 
 Names in the C follow Steenberg's conventions, the skill's default: functions are `module_noun_verb` (`str8_list_push`, `entity_pool_init`), where the noun is what the function acts on, types are `CamelCase`, macros and constants are `UPPER_CASE`, enum values carry the initials of their type, kind enums end in a `_COUNT` entry and bit-flag enums don't (`EntityKind` gives `EK_PLAYER` ... `EK_COUNT`, `EntityFlag` gives `EF_MOVES`), allocations use `sizeof *p` rather than `sizeof(Type)`, and words are not abbreviated. The short forms the skill allows are module prefixes (`str8_`, `ui_`), Fleury's `String8.str` field, the base types (`U32`, `F32`, after Fleury and Handmade; Steenberg writes `uint32`) and the loop counters `i`, `j`, `k` (unsigned, as Steenberg uses them). Scratch arenas are passed explicitly, as a parameter. The Rust in section 12 follows Rust's naming idiom.
 
-Concatenated in order, with the `path_normalize` block from `../SKILL.md` and a test `main` that stubs `platform_rectangle_draw`, `platform_rectangle_outline_draw` and `platform_text_draw`, the C blocks in sections 1-10 build and run cleanly with GCC and Clang under `-std=c89 -pedantic`, `-std=c99`, `-std=c11`, `-std=c17` and `-std=c2x`, all with `-Wall -Wextra -Wno-unused-function -Wdeclaration-after-statement -Wvla -Wsign-compare -Wsign-conversion -fsanitize=address,undefined`, and under Clang's MemorySanitizer. They also compile as C++98, C++11 and C++17 (`g++ -x c++ -fsyntax-only`). You need `-Wno-unused-function` because nothing in the patterns calls every `static` function. Section 11's first block is an include list for a real project, not code to concatenate. The test `main` destroys its arenas, which a real program wouldn't do at exit (see the rules after section 2). Section 12's Rust builds with `rustc --edition 2021 -D warnings`. This is teaching code. Adapt it to the project's existing base layer, naming, dialect and allocator, and don't paste it in next to a base layer that already exists.
+Concatenated in order, with the `path_normalize` block from `../SKILL.md` and a test `main` that stubs `platform_rectangle_draw`, `platform_rectangle_outline_draw` and `platform_text_draw`, the C blocks in sections 1-10 build and run cleanly with GCC and Clang under `-std=c89 -pedantic`, `-std=c99`, `-std=c11`, `-std=c17` and `-std=c2x`, all with `-Wall -Wextra -Wno-unused-function -Wdeclaration-after-statement -Wvla -Wsign-compare -Wsign-conversion -fsanitize=address,undefined`, and under Clang's MemorySanitizer. They also compile as C++98, C++11 and C++17 (`g++ -x c++ -fsyntax-only`). You need `-Wno-unused-function` because nothing in the patterns calls every `static` function. Section 11's first block is an include list for a real project, not code to concatenate. The test `main` follows the rule after section 2: its process-lifetime arena lives in a `static` and is never freed, and the arenas a single test creates and drops are destroyed by that test. It runs clean under LeakSanitizer with default options. Section 12's Rust builds with `rustc --edition 2021 -D warnings`. This is teaching code. Adapt it to the project's existing base layer, naming, dialect and allocator, and don't paste it in next to a base layer that already exists.
 
 Contents:
 1. Base types and the portability header (Steenberg, Handmade)
@@ -300,7 +300,7 @@ Rules that go with it:
 - A function with two output arenas, both of which might be scratch arenas, needs a third scratch arena. That is rare: handle it when it happens.
 - A codebase that prefers implicit per-thread scratch (Fleury's RAD Debugger style) can declare `static THREAD_LOCAL Scratch thread_scratch;` with the optional macro from section 1. That is an option, not the skill's default.
 - Per-frame data goes in a frame arena cleared at the top of each frame. Keep two and swap them if you need last frame's data.
-- Memory that lives until process exit is never freed. The OS reclaims it. Keep such arenas reachable from a global or `static` (`static Arena permanent_arena;`): LeakSanitizer, which ASan runs at exit, reports only unreachable blocks, and an arena whose only pointer was a local in `main` shows up as a leak and fails the run. Tests that create and drop arenas call `arena_destroy`, or run with `ASAN_OPTIONS=detect_leaks=0`.
+- Memory that lives until process exit is never freed. The OS reclaims it. Keep such arenas reachable from a global or `static` (`static Arena permanent_arena;`): LeakSanitizer, which ASan runs at exit, reports only unreachable blocks, and an arena whose only pointer was a local in `main` shows up as a leak and fails the run. An arena with a shorter lifetime (one request, one test) is destroyed when that lifetime ends. Followed this way, sanitizer runs need no special options.
 - Memory reused after `arena_temporary_end` or `arena_clear` still holds old values, which tools count as initialized. Initialize every field you push, every time.
 
 ## 3. String8 slices and string lists
@@ -579,32 +579,39 @@ Caveats:
 
 ## 6. Generational handles in a packed pool
 
-Store `{index, generation}` handles instead of pointers. A stale handle resolves to the read-only nil entity instead of aliasing whatever reused the slot. Slot 0 is reserved and never handed out, so the handle `{0, 0}` is the nil handle. The pool's bookkeeping (generations, free list) sits in arrays beside the entities, so `Entity` stays the plain fat struct from section 4 and `entity_init` still owns all of its fields.
+Store `{index, generation}` handles instead of pointers. A stale handle resolves to the read-only nil entity instead of aliasing whatever reused the slot. The handle's index names a **slot**, which never moves; the entity itself lives in a **dense array** that holds exactly the live entities in `[0, live_count)`, so batch work runs over it with no gaps and no liveness test (existential processing, section 10). Two maps join them: slot to dense position, for lookups, and dense position to slot, so a removal can fix up the entity that moves. Slot 0 is reserved and never handed out, so the handle `{0, 0}` is the nil handle. The bookkeeping sits in arrays beside the entities, so `Entity` stays the plain fat struct from section 4 and `entity_init` still owns all of its fields.
 
 ```c
-#define ENTITY_POOL_CAPACITY 1024
+#define ENTITY_POOL_CAPACITY 1024   /* slots; slot 0 is reserved, so at most 1023 live entities */
 
 typedef struct EntityHandle { U32 index; U32 generation; } EntityHandle;
 
 typedef struct EntityPool {
-    Entity entities[ENTITY_POOL_CAPACITY];     /* entities[0] is reserved and never used */
+    /* Dense, indexed by position: live entities are packed in [0, live_count). */
+    Entity entities[ENTITY_POOL_CAPACITY];
+    U32    position_to_slot[ENTITY_POOL_CAPACITY];   /* which slot owns this position */
+    /* Sparse, indexed by slot (the handle's index); slot 0 is never used. */
+    U32    slot_to_position[ENTITY_POOL_CAPACITY];   /* only meaningful while the slot is live */
     U32    generation[ENTITY_POOL_CAPACITY];
-    U32    next_free[ENTITY_POOL_CAPACITY];    /* free-list link, only meaningful when the slot is free */
-    U32    first_free;                         /* 0: free list is empty */
-    U32    high_water_mark;                    /* slots [1, high_water_mark) have been used at least once */
+    U32    next_free[ENTITY_POOL_CAPACITY];          /* free-list link, only meaningful while the slot is free */
+    U32    first_free;                               /* 0: free list is empty */
+    U32    high_water_mark;                          /* slots [1, high_water_mark) have been used at least once */
+    U32    live_count;
 } EntityPool;
 
 /* What nil and stale handles resolve to: read-only, like node_nil in section 5.
    Fields in Entity order: kind, flags, x, y, velocity_x, velocity_y, health. */
 static const Entity entity_nil = { EK_NIL, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
 
-/* Slot 0 and the slots at or above high_water_mark are deliberately left
-   uninitialized: nothing reads them. */
+/* The arrays are deliberately left uninitialized: positions at or above
+   live_count and slots at or above high_water_mark are never read, and every
+   other entry is written before it is read. */
 internal void entity_pool_init(EntityPool *pool) {
     pool->generation[0]   = 0;
     pool->next_free[0]    = 0;
     pool->first_free      = 0;
     pool->high_water_mark = 1;
+    pool->live_count      = 0;
 }
 
 internal EntityHandle entity_handle_make(U32 index, U32 generation) {
@@ -614,41 +621,77 @@ internal EntityHandle entity_handle_make(U32 index, U32 generation) {
     return handle;
 }
 
+/* The pointer is valid until the next entity_destroy, which may move any
+   entity. Keep handles, not pointers, across destroys. */
 internal Entity *entity_get(EntityPool *pool, EntityHandle handle) {
     int in_range  = handle.index > 0 && handle.index < pool->high_water_mark;
     int same_life = in_range && pool->generation[handle.index] == handle.generation;
-    return same_life ? &pool->entities[handle.index] : (Entity *)&entity_nil;
+    return same_life ? &pool->entities[pool->slot_to_position[handle.index]] : (Entity *)&entity_nil;
+}
+
+/* The handle of the entity at a dense position, for code that walks the array. */
+internal EntityHandle entity_handle_get(EntityPool *pool, U32 position) {
+    U32 slot;
+    ASSERT(position < pool->live_count);
+    slot = pool->position_to_slot[position];
+    return entity_handle_make(slot, pool->generation[slot]);
 }
 
 internal EntityHandle entity_create(EntityPool *pool, EntityKind kind, F32 x, F32 y) {
-    U32 index = 0;
+    U32 slot = 0;
+    U32 position;
     if (pool->first_free != 0) {
-        index = pool->first_free;
-        pool->first_free = pool->next_free[index];
+        slot = pool->first_free;
+        pool->first_free = pool->next_free[slot];
     } else if (pool->high_water_mark < ENTITY_POOL_CAPACITY) {
-        index = pool->high_water_mark;
+        slot = pool->high_water_mark;
         pool->high_water_mark += 1;
-        pool->generation[index] = 1;   /* first use of this slot */
+        pool->generation[slot] = 1;   /* first use of this slot; generation 0 is never handed out */
     }
-    if (index == 0) return entity_handle_make(0, 0);   /* full: the nil handle */
-    entity_init(&pool->entities[index], kind, x, y);
-    return entity_handle_make(index, pool->generation[index]);
+    if (slot == 0) return entity_handle_make(0, 0);   /* full: the nil handle */
+    position = pool->live_count;   /* below capacity: at most capacity - 1 slots are ever live */
+    pool->live_count += 1;
+    entity_init(&pool->entities[position], kind, x, y);
+    pool->position_to_slot[position] = slot;
+    pool->slot_to_position[slot] = position;
+    return entity_handle_make(slot, pool->generation[slot]);
 }
 
+/* Swap-remove: the last live entity moves into the hole, and both maps follow it. */
 internal void entity_destroy(EntityPool *pool, EntityHandle handle) {
-    Entity *entity = entity_get(pool, handle);
-    if (entity == &entity_nil) return;
-    pool->generation[handle.index] += 1;   /* every outstanding handle is now stale (unsigned: wraps safely) */
+    U32 position, last, last_slot;
+    if (entity_get(pool, handle) == &entity_nil) return;   /* stale or nil: nothing to do */
+    position = pool->slot_to_position[handle.index];
+    last = pool->live_count - 1;   /* live_count >= 1: the handle is live */
+    if (position != last) {
+        last_slot = pool->position_to_slot[last];
+        pool->entities[position]          = pool->entities[last];
+        pool->position_to_slot[position]  = last_slot;
+        pool->slot_to_position[last_slot] = position;
+    }
+    pool->live_count = last;
+    pool->generation[handle.index] += 1;   /* every outstanding handle is now stale */
+    /* After 2^32 uses the generation wraps to 0, which is never handed out: retire
+       the slot for good rather than let an old handle match it again. */
+    if (pool->generation[handle.index] == 0) return;
     pool->next_free[handle.index] = pool->first_free;
     pool->first_free = handle.index;
 }
+
+/* Batch work runs straight over the dense array and visits exactly the live entities:
+   entity_array_move(pool->entities, pool->live_count, delta_time);      (section 4)
+   To destroy during a pass, walk it backwards, so the entity that moves into
+   the hole has already been visited:
+   for (i = pool->live_count; i > 0; i -= 1) {
+       if (pool->entities[i - 1].health <= 0) entity_destroy(pool, entity_handle_get(pool, i - 1));
+   } */
 ```
 
-The names follow `module_noun_verb` with the noun being what the function acts on: `entity_create`, `entity_get` and `entity_destroy` act on an entity and take the pool it lives in; `entity_pool_init` acts on the pool.
+The names follow `module_noun_verb` with the noun being what the function acts on: `entity_create`, `entity_get` and `entity_destroy` act on an entity and take the pool it lives in; `entity_handle_get` and `entity_handle_make` produce a handle; `entity_pool_init` acts on the pool.
 
-Why a separate `static const` nil instead of using slot 0 as the nil entity: slot 0 is pool memory, so it has to be writable, and `entity_get(pool, stale)->health -= 10` would silently corrupt every later stale lookup. The read-only nil turns that into a fault. If a design really needs the nil inside the pool (for example, the pool is saved or copied as one block and handles must resolve without outside data), initialize slot 0 with `entity_init(&pool->entities[0], EK_NIL, 0.0f, 0.0f)`, return it for stale handles, and `ASSERT(entity != &pool->entities[0])` before every write.
+What the packed layout costs: a lookup goes through one extra index (`slot_to_position`), a destroy copies one entity, dense order is not creation order, and an `Entity *` is good only until the next destroy. A slot whose generation wraps after 2^32 reuses is retired rather than reused, so the pool loses one slot per 2^32 destroys on it.
 
-A batch function such as `entity_array_move` (section 4) must not run over `pool->entities` directly: that array holds free slots with stale data (still flagged `EF_MOVES`), slot 0, and uninitialized slots above `high_water_mark`. Either loop over `[1, high_water_mark)` and skip free slots (a per-slot `U8 live` array beside `generation`), or keep live entities packed in their own array, as section 10 does, and let the pool map handles to positions in it.
+Why a separate `static const` nil instead of a reserved pool entry: pool memory has to be writable, so `entity_get(pool, stale)->health -= 10` would silently corrupt every later stale lookup. The read-only nil turns that into a fault. If a design really needs the nil inside the pool (for example, the pool is saved or copied as one block and handles must resolve without outside data), add an `Entity nil_entity` field to the pool, initialize it with `entity_init(&pool->nil_entity, EK_NIL, 0.0f, 0.0f)`, return it for stale handles, and `ASSERT(entity != &pool->nil_entity)` before every write.
 
 In Rust this same pattern (a generational pool with typed indices) is the idiomatic way around long-lived cross references; section 12 has it.
 
@@ -1076,7 +1119,7 @@ The ideas in sections 1-11 carry over; the C spelling doesn't have to. In each l
 
 **Zig.** The language already leans this way. Functions that allocate take a `std.mem.Allocator` parameter; the caller passes an arena (`std.heap.ArenaAllocator`) for the result and, when the function needs temporary memory, a second allocator for scratch, the same explicit pair as `path_normalize`. Struct literals must name every field that has no default, so leave defaults off and get explicit initialization from the compiler; `undefined` marks memory you deliberately leave unset (Debug builds fill it with 0xAA). Use a tagged `union(enum)` with `switch` for a closed set, and a struct with a `kind` enum and a `flags` field for a fat struct (a `packed struct(u32)` of `bool`s is the idiomatic flag word). Handles are a struct of two `u32`s, or a non-exhaustive `enum(u32) { _ }` for a distinct index type. `std.MultiArrayList` gives SoA behind an AoS-like API. Errors are error unions; for result AND errors, return a struct holding the result and an error list. Unsigned overflow traps in Debug and ReleaseSafe builds, which catches mistakes but doesn't replace comparing before subtracting.
 
-**Odin.** Also native territory, with two differences from the skill's C. First, the implicit `context.allocator` and `context.temp_allocator`: by default, give functions that allocate an explicit `allocator: runtime.Allocator` parameter (and a scratch allocator parameter when they need temporary memory) rather than relying on the context, so the dependency shows in the signature; a codebase that leans on the context keeps it. Second, Odin zero-initializes every variable, so ZII is the language's grain there: keep it, still write one `entity_make` procedure that sets every field, and use `---` only for memory you deliberately leave uninitialized. Use `union` for closed sets (it carries its own tag), `bit_set[Entity_Flag; u32]` for flag words, `distinct u32` for typed indices, `#soa` arrays for SoA, and multiple return values for result AND errors. Odin's naming idiom is `Ada_Case` types and `snake_case` procedures; follow it.
+**Odin.** Also native territory, with two differences from the skill's C. First, allocators: follow Odin's idiom and rely on the implicit `context.allocator` and `context.temp_allocator`. Temporary memory comes from `context.temp_allocator`, released once per frame or request with `free_all(context.temp_allocator)`; for a batch with its own lifetime, set `context.allocator` to an arena (`mem.Arena` or `virtual.Arena`) for that scope and release the arena once. Give a procedure an explicit `allocator := context.allocator` parameter only when it must allocate into a lifetime the caller chooses that differs from the context's. This is the owner's choice for Odin and differs on purpose from the C rule, where scratch arenas are passed explicitly. Second, Odin zero-initializes every variable, so ZII is the language's grain there: keep it, still write one `entity_make` procedure that sets every field, and use `---` only for memory you deliberately leave uninitialized. Use `union` for closed sets (it carries its own tag), `bit_set[Entity_Flag; u32]` for flag words, `distinct u32` for typed indices, `#soa` arrays for SoA, and multiple return values for result AND errors. Odin's naming idiom is `Ada_Case` types and `snake_case` procedures; follow it.
 
 **Rust.** Indices and generations instead of `Rc<RefCell<T>>` graphs, a fat struct with a flag word instead of a trait object per kind, an enum with `match` for a closed set, and `Option` and `Result` where C would use a nil object, because they are the language's idiom. Lifetimes are grouped with a `Vec` per lifetime, cleared and reused (`clear()` keeps the capacity), or a bump arena the project already uses. No `Default` derive on the fat struct: a struct literal must name every field, which is explicit initialization checked by the compiler.
 
@@ -1127,8 +1170,8 @@ impl EntityPool {
         }
         let index = u32::try_from(self.entities.len()).expect("pool: more than u32::MAX entities");
         self.entities.push(entity);
-        self.generations.push(0);
-        EntityHandle { index, generation: 0 }
+        self.generations.push(1);   // generation 0 is never handed out
+        EntityHandle { index, generation: 1 }
     }
 
     // A stale handle gets None instead of whatever reused the slot.
@@ -1142,11 +1185,12 @@ impl EntityPool {
         if self.get_mut(handle).is_none() { return; }
         let generation = &mut self.generations[handle.index as usize];
         *generation = generation.wrapping_add(1);   // every outstanding handle is now stale
-        self.free.push(handle.index);
+        // Wrapped to 0 after 2^32 uses: retire the slot so no old handle matches it again.
+        if *generation != 0 { self.free.push(handle.index); }
     }
 }
 ```
 
 Unsigned habits in Rust: `usize` for lengths and indices, `u32` for ids and counts, and compare before subtracting or use `checked_sub` and `saturating_sub`. Debug builds panic on overflow, release builds wrap.
 
-The Zig and Odin notes are prose; no Zig or Odin compiler was available to test snippets. The Rust block builds with `rustc --edition 2021 -D warnings` (2021 or later: `u32::try_from` needs the 2021 prelude) and was run with a small test `main`. As in C, `entities` is private and holds free slots, so batch work over a pool goes through a packed array of live entities, not the pool's storage.
+The Zig and Odin notes are prose; no Zig or Odin compiler was available to test snippets. The Rust block builds with `rustc --edition 2021 -D warnings` (2021 or later: `u32::try_from` needs the 2021 prelude) and was run with a small test `main`. Unlike the C pool in section 6, this Rust pool stores each entity at its slot, so `entities` holds free slots and is private; for batch work over many live entities, use the C pool's packed layout (a dense `Vec<Entity>` plus slot-to-position and position-to-slot maps, swap-remove on destroy).
