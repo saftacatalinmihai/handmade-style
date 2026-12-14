@@ -5,6 +5,14 @@ A portable agent skill for writing simple, direct, data-oriented, performance-aw
 ## Quick install
 
 ```sh
+npx skills add saftacatalinmihai/handmade-style -g
+```
+
+This uses the [skills CLI](https://github.com/vercel-labs/skills): it asks which agents to install for (Claude Code, Codex, opencode, Cursor and others) and copies the skill into each one's global skills folder. Drop `-g` to install into the current project instead. Add `-y -a claude-code` to skip the prompts. Update later with `npx skills update`.
+
+Without Node, clone it straight into your agent's skills folder:
+
+```sh
 # Claude Code (all projects)
 git clone --depth 1 https://github.com/saftacatalinmihai/handmade-style ~/.claude/skills/handmade-style
 
@@ -15,7 +23,7 @@ git clone --depth 1 https://github.com/saftacatalinmihai/handmade-style ~/.confi
 git clone --depth 1 https://github.com/saftacatalinmihai/handmade-style ~/.agents/skills/handmade-style
 ```
 
-Update later with `git -C <that path> pull`. Details and per-project installs are under [Installing](#installing).
+Update a clone with `git -C <that path> pull`. Details and per-project installs are under [Installing](#installing).
 
 ## What it is
 
